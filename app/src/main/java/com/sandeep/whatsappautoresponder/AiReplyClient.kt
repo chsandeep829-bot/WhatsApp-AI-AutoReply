@@ -62,7 +62,7 @@ object AiReplyClient {
 
     fun generate(name: String, key: String, model: String, instruction: String, sender: String, incoming: String): String {
         val p = provider(name)
-        val prompt = "Write an appropriate WhatsApp reply to the complete incoming message. Keep simple replies concise, but explain fully when the message asks multiple questions or needs detail. Display name: ${sender.take(120)}. Incoming message: ${incoming.take(8000)}. User instructions: ${instruction.take(4000)}. Return only the reply. Do not invent facts, make commitments, or claim to be the account owner."
+        val prompt = "Write an appropriate WhatsApp reply to the complete incoming message. Keep simple replies concise, but explain fully when the message asks multiple questions or needs detail. Available sender details (use only if relevant; never guess missing details): ${sender.take(300)}. Incoming message: ${incoming.take(8000)}. User instructions: ${instruction.take(4000)}. Return only the reply. Do not invent facts, make commitments, or claim to be the account owner."
         if (p.gemini) {
             val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
                 .put("generationConfig", JSONObject().put("maxOutputTokens", 512))
