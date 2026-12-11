@@ -87,6 +87,29 @@ object AppPrefs {
         prefs(c).edit().putLong("key_block_" + provider + "_" + id, nextDay).apply()
     }
 
+    // Per-contact names are stored locally on this device. Keys are hashed so raw
+    // phone numbers or WhatsApp identifiers are not used as preference names.
+    private fun contactStorageKey(contactId: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(contactId.trim().lowercase().toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return digest.take(32)
+    }
+    fun contactName(c: Context, contactId: String): String =
+        prefs(c).getString("contact_name_" + contactStorageKey(contactId), "").orEmpty()
+    fun saveContactName(c: Context, contactId: String, name: String) {
+        val clean = name.trim().replace(Regex("\\s+"), " ").take(50)
+        if (clean.isNotBlank()) prefs(c).edit()
+            .putString("contact_name_" + contactStorageKey(contactId), clean)
+            .putBoolean("contact_awaiting_name_" + contactStorageKey(contactId), false)
+            .apply()
+    }
+    fun isAwaitingContactName(c: Context, contactId: String): Boolean =
+        prefs(c).getBoolean("contact_awaiting_name_" + contactStorageKey(contactId), false)
+    fun setAwaitingContactName(c: Context, contactId: String, value: Boolean) {
+        prefs(c).edit().putBoolean("contact_awaiting_name_" + contactStorageKey(contactId), value).apply()
+    }
+
     // Keep a short-lived global record of replies sent by this app. WhatsApp may
     // label the outgoing notification with the account name rather than the contact,
     // so a sender-keyed record is not reliable for identifying our own reply.
