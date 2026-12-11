@@ -1,4 +1,4 @@
-name: Build Android APK v1.1
+name: Build Android APK v1.2
 on:
   push:
     branches: [ "main" ]
