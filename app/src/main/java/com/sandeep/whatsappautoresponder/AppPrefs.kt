@@ -96,8 +96,8 @@ object AppPrefs {
     fun adminConfigured(c: Context): Boolean = adminPhone(c).length >= 8 && adminPassword(c).isNotBlank()
     private fun adminPassword(c: Context): String = try {
         val p = prefs(c)
-        val ivText = p.getString("admin_password_iv", null) ?: return ""
-        val dataText = p.getString("admin_password_cipher", null) ?: return ""
+        val ivText = p.getString("admin_password_iv", null) ?: throw IllegalStateException("Admin password is not configured")
+        val dataText = p.getString("admin_password_cipher", null) ?: throw IllegalStateException("Admin password is not configured")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
         String(cipher.doFinal(Base64.decode(dataText, Base64.NO_WRAP)), Charsets.UTF_8)
