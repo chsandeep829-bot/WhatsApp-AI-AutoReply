@@ -41,15 +41,17 @@ class MainActivity : ComponentActivity() {
 private fun parseProviderKeys(raw: String, provider: String): List<String> {
     val input = raw.trim()
     if (input.isBlank()) return emptyList()
-    return try {
+    val parsed = try {
         val json = JSONObject(input)
         val keyName = provider.lowercase().replace(" ", "") + "Keys"
         val array = json.optJSONArray(keyName) ?: json.optJSONArray("apiKeys") ?: json.optJSONArray("keys")
-        if (array != null) (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf(String::isNotBlank) }
-        else emptyList()
+        if (array != null) (0 until array.length()).mapNotNull { index ->
+            array.optString(index).trim().takeIf { key -> key.isNotBlank() }
+        } else emptyList()
     } catch (_: Exception) {
         input.lines().map { it.trim().trim(',').trim('"') }.filter { it.isNotBlank() }
-    }.distinct()
+    }
+    return parsed.distinct()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
