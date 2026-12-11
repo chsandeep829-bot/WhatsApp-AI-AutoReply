@@ -13,6 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 object AppPrefs {
     private const val PREFS = "auto_reply_settings"
     private const val KEY_ALIAS = "whatsapp_ai_autoreply_key"
+    private const val DUPLICATE_WINDOW_MS = 8_000L
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("enabled", false)
     fun setEnabled(c: Context, v: Boolean) { prefs(c).edit().putBoolean("enabled", v).apply() }
