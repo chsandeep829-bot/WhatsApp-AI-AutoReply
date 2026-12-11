@@ -241,7 +241,7 @@ private fun AutoReplyScreen() {
                             Toast.makeText(context, "Saved API keys cleared", Toast.LENGTH_SHORT).show()
                         }) { Text("Remove saved keys", color = Color(0xFFFFB3A8)) }
                         TextButton(onClick = {
-                            val firstKey = AppPrefs.apiKeys(context, provider).firstOrNull()
+                            val firstKey = AppPrefs.apiKeys(context, provider).firstOrNull { key -> !AppPrefs.isKeyCoolingDown(context, provider, key) }
                             if (firstKey == null) Toast.makeText(context, "Save an API key first", Toast.LENGTH_SHORT).show()
                             else {
                                 loading = true
