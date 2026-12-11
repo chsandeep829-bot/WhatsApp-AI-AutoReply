@@ -75,7 +75,7 @@ object AiReplyClient {
                 val code = c.responseCode
                 val stream = if (code in 200..299) c.inputStream else c.errorStream
                 val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                if (code !in 200..299) throw IllegalStateException("Gemini request failed: $code")
+                if (code !in 200..299) throw IllegalStateException("Gemini request failed: $code: ${raw.take(180)}")
                 return JSONObject(raw).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
                     ?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty().trim().take(700)
             } finally { c.disconnect() }
