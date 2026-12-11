@@ -33,7 +33,7 @@ class AutoReplyService : NotificationListenerService() {
 
         scope.launch {
             val text = try {
-                if (AppPrefs.aiEnabled(this@AutoReplyService) && AppPrefs.apiKeys(this@AutoReplyService).isNotEmpty()) {
+                if (AppPrefs.aiEnabled(this@AutoReplyService) && AppPrefs.apiKeys(this@AutoReplyService, AppPrefs.provider(this@AutoReplyService)).isNotEmpty()) {
                     val result = AiReplyClient.generateWithKeyFallback(
                         this@AutoReplyService,
                         AppPrefs.provider(this@AutoReplyService),
