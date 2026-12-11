@@ -1,6 +1,7 @@
 package com.sandeep.whatsappautoresponder
 
 import android.app.RemoteInput
+import android.app.Notification
 import android.content.Intent
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -20,6 +21,7 @@ class AutoReplyService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!AppPrefs.enabled(this) || sbn.packageName !in supported) return
+        if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         val extras = sbn.notification?.extras ?: return
         val sender = extras.getCharSequence("android.title")?.toString()?.trim().orEmpty()
         val message = (extras.getCharSequence("android.bigText")?.toString()
