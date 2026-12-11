@@ -92,7 +92,7 @@ object AiReplyClient {
 
     private fun shouldRotate(error: Throwable): Boolean {
         val msg = error.message.orEmpty().lowercase()
-        return msg.contains("provider error 401") || msg.contains("provider error 403") ||
+        return msg.contains("empty reply") || msg.contains("provider error 401") || msg.contains("provider error 403") ||
             msg.contains("provider error 408") || msg.contains("provider error 429") ||
             msg.contains("provider error 500") || msg.contains("provider error 502") ||
             msg.contains("provider error 503") || msg.contains("provider error 504") ||
@@ -131,7 +131,7 @@ object AiReplyClient {
                 if (answer.isBlank()) throw IllegalStateException("The AI provider returned an empty reply")
                 AppPrefs.setKeyCursor(context, name, index)
                 return@withContext KeyResult(answer.take(700), effectiveModel, index + 1, (System.nanoTime() - started) / 1_000_000L)
-            } catch (error: Throwable) {
+            } catch (error: Exception) {
                 lastError = error
                 if (!shouldRotate(error)) throw error
                 if (isDailyQuotaFailure(error)) AppPrefs.blockKeyForDay(context, name, cleanKeys[index])
