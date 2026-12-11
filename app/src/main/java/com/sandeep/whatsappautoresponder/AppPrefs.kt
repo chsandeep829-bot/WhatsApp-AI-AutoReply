@@ -89,6 +89,17 @@ object AppPrefs {
         prefs(c).edit().putLong("key_block_" + provider + "_" + id, nextDay).apply()
     }
 
+    fun rememberSentReply(c: Context, sender: String, text: String) {
+        val id = sender.trim().lowercase().hashCode().toString()
+        prefs(c).edit().putString("last_sent_reply_" + id, text.trim().lowercase()).apply()
+    }
+    fun isOwnReplyNotification(c: Context, sender: String, message: String): Boolean {
+        val id = sender.trim().lowercase().hashCode().toString()
+        val last = prefs(c).getString("last_sent_reply_" + id, null)?.trim().orEmpty()
+        val incoming = message.trim().lowercase()
+        return last.isNotBlank() && (incoming == last || incoming.contains(last))
+    }
+
     @Synchronized fun mayReply(c: Context, fingerprint: String): Boolean {
         val p = prefs(c)
         val now = System.currentTimeMillis()
