@@ -15,11 +15,10 @@ object AiReplyClient {
     data class Provider(val name: String, val keyUrl: String, val modelsUrl: String, val chatUrl: String, val defaultModel: String, val gemini: Boolean = false)
     data class RaceResult(val text: String, val model: String, val elapsedMs: Long)
 
+    // One fixed production model per supported provider; no model racing or model pool.
     val providers = listOf(
-        Provider("Gemini", "https://aistudio.google.com/app/apikey", "https://generativelanguage.googleapis.com/v1beta/models", "https://generativelanguage.googleapis.com/v1beta/models", "gemini-2.5-flash", true),
-        Provider("Groq", "https://console.groq.com/keys", "https://api.groq.com/openai/v1/models", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b"),
-        Provider("OpenAI", "https://platform.openai.com/api-keys", "https://api.openai.com/v1/models", "https://api.openai.com/v1/chat/completions", "gpt-4o-mini"),
-        Provider("OpenRouter", "https://openrouter.ai/settings/keys", "https://openrouter.ai/api/v1/models", "https://openrouter.ai/api/v1/chat/completions", "openai/gpt-4o-mini")
+        Provider("Gemini", "https://aistudio.google.com/app/apikey", "https://generativelanguage.googleapis.com/v1beta/models", "https://generativelanguage.googleapis.com/v1beta/models", "gemini-3.5-flash", true),
+        Provider("Groq", "https://console.groq.com/keys", "https://api.groq.com/openai/v1/models", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b")
     )
     fun provider(name: String) = providers.firstOrNull { it.name == name } ?: providers.first()
 
@@ -119,7 +118,7 @@ object AiReplyClient {
     ): KeyResult = withContext(Dispatchers.IO) {
         val cleanKeys = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         if (cleanKeys.isEmpty()) throw IllegalStateException("Add at least one API key in AI settings")
-        val effectiveModel = if (name.equals("Groq", true) && (model == "llama-3.3-70b-versatile" || model == "llama-3.1-8b-instant")) "openai/gpt-oss-120b" else model
+        val effectiveModel = provider(name).defaultModel
         val startIndex = AppPrefs.keyCursor(context, name).let { ((it % cleanKeys.size) + cleanKeys.size) % cleanKeys.size }
         val order = cleanKeys.indices.map { (startIndex + it) % cleanKeys.size }
             .filter { !AppPrefs.isKeyCoolingDown(context, name, cleanKeys[it]) }
