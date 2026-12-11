@@ -66,7 +66,7 @@ private fun AutoReplyScreen() {
     var model by remember { mutableStateOf(AppPrefs.model(context)) }
     var instruction by remember { mutableStateOf(AppPrefs.instruction(context)) }
     var apiKeyInput by remember { mutableStateOf("") }
-    var savedKeyCount by remember { mutableIntStateOf(AppPrefs.apiKeys(context).size) }
+    var savedKeyCount by remember { mutableIntStateOf(AppPrefs.apiKeys(context, provider).size) }
     var models by remember { mutableStateOf(AppPrefs.modelPool(context)) }
     var loading by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
@@ -223,7 +223,7 @@ private fun AutoReplyScreen() {
                                 val newKeys = parseProviderKeys(apiKeyInput, provider)
                                 if (newKeys.isEmpty()) Toast.makeText(context, "Paste one API key or a valid keys JSON array", Toast.LENGTH_LONG).show()
                                 else {
-                                    AppPrefs.saveApiKeys(context, newKeys)
+                                    AppPrefs.saveApiKeys(context, provider, newKeys)
                                     savedKeyCount = AppPrefs.apiKeys(context).size
                                     apiKeyInput = ""
                                     Toast.makeText(context, "Saved $savedKeyCount encrypted API key(s). You will not need to enter them again.", Toast.LENGTH_LONG).show()
@@ -233,13 +233,13 @@ private fun AutoReplyScreen() {
                             colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)
                         ) { Text("SAVE API KEYS SECURELY", fontWeight = FontWeight.Bold) }
                         TextButton(onClick = {
-                            AppPrefs.saveApiKeys(context, emptyList())
+                            AppPrefs.saveApiKeys(context, provider, emptyList())
                             savedKeyCount = 0
                             apiKeyInput = ""
                             Toast.makeText(context, "Saved API keys cleared", Toast.LENGTH_SHORT).show()
                         }) { Text("Remove saved keys", color = Color(0xFFFFB3A8)) }
                         TextButton(onClick = {
-                            val firstKey = AppPrefs.apiKeys(context).firstOrNull()
+                            val firstKey = AppPrefs.apiKeys(context, provider).firstOrNull()
                             if (firstKey == null) Toast.makeText(context, "Save an API key first", Toast.LENGTH_SHORT).show()
                             else {
                                 loading = true
