@@ -108,6 +108,9 @@ class AutoReplyService : NotificationListenerService() {
                     val keys = AppPrefs.apiKeys(this@AutoReplyService, provider)
                     val currentName = AppPrefs.contactName(this@AutoReplyService, contactId)
                     val awaitingName = AppPrefs.isAwaitingContactName(this@AutoReplyService, contactId)
+                    val isAdmin = AppPrefs.isAdminSender(this@AutoReplyService, senderIdentifier, title)
+                    val adminSession = isAdmin && AppPrefs.adminSessionActive(this@AutoReplyService)
+                    val adminAwaitingPassword = isAdmin && AppPrefs.adminAwaitingPassword(this@AutoReplyService)
                     val normalized = message.trim().lowercase().replace(Regex("[^a-z ]"), "").trim()
                     val isGreetingOnly = normalized in setOf(
                         "hi", "hii", "hiii", "hello", "helo", "hlo", "hey", "heyy",
@@ -126,6 +129,37 @@ class AutoReplyService : NotificationListenerService() {
                         !normalized.startsWith("are ") && !normalized.startsWith("please ")
                     )
                     val text = when {
+                        isAdmin && !AppPrefs.adminConfigured(this@AutoReplyService) -> {
+                            "Admin setup is incomplete. Please configure the admin phone number and password in the app settings."
+                        }
+                        isAdmin && !adminSession && !adminAwaitingPassword -> {
+                            AppPrefs.setAdminAwaitingPassword(this@AutoReplyService, true)
+                            "Hi Admin! How are you? Please enter your admin password."
+                        }
+                        isAdmin && !adminSession && adminAwaitingPassword && AppPrefs.adminPasswordMatches(this@AutoReplyService, message) -> {
+                            AppPrefs.startAdminSession(this@AutoReplyService)
+                            "Admin access granted for 30 minutes. Send an instruction such as: INSTRUCTION: Always answer customers in a friendly, detailed way. Send LOGOUT to end admin access."
+                        }
+                        isAdmin && !adminSession && adminAwaitingPassword -> {
+                            "Incorrect password. You are not authenticated as admin. Please try again."
+                        }
+                        isAdmin && adminSession && normalized == "logout" -> {
+                            AppPrefs.endAdminSession(this@AutoReplyService)
+                            "Admin session ended. Normal auto-replies are active."
+                        }
+                        isAdmin && adminSession && normalized == "reset instructions" -> {
+                            AppPrefs.setInstruction(this@AutoReplyService, "Write a short, friendly reply. Do not claim to be the account owner.")
+                            "Admin instructions reset to the default behavior."
+                        }
+                        isAdmin && adminSession -> {
+                            val adminInstruction = message.trim().replace(Regex("(?i)^(instruction|instructions|behavior|behaviour)\\s*:\\s*"), "").take(4000)
+                            if (adminInstruction.isBlank()) {
+                                "Please send an instruction, for example: INSTRUCTION: Answer customer questions clearly and include all relevant details."
+                            } else {
+                                AppPrefs.setInstruction(this@AutoReplyService, adminInstruction)
+                                "Admin instructions saved. Future AI replies will follow your updated behavior rules."
+                            }
+                        }
                         currentName.isBlank() && !awaitingName -> {
                             AppPrefs.setAwaitingContactName(this@AutoReplyService, contactId, true)
                             "Thank you for contacting Sandeep Developments! May I know your name so I can address you personally?"
