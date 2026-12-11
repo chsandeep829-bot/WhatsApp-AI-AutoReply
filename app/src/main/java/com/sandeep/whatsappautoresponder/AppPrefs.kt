@@ -57,8 +57,8 @@ object AppPrefs {
     }
     fun apiKeys(c: Context, provider: String): List<String> = try {
         val p = prefs(c)
-        val iv = Base64.decode(p.getString("api_iv_\${provider}", null), Base64.NO_WRAP)
-        val data = Base64.decode(p.getString("api_cipher_\${provider}", null), Base64.NO_WRAP)
+        val iv = Base64.decode(p.getString("api_iv_" + provider, null), Base64.NO_WRAP)
+        val data = Base64.decode(p.getString("api_cipher_" + provider, null), Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
         String(cipher.doFinal(data), Charsets.UTF_8).split("\n").map { it.trim() }.filter { it.isNotBlank() }
@@ -68,7 +68,7 @@ object AppPrefs {
     fun saveApiKey(c: Context, value: String) = saveApiKeys(c, provider(c), listOf(value))
     fun apiKey(c: Context): String = apiKeys(c, provider(c)).firstOrNull().orEmpty()
     fun keyCursor(c: Context, provider: String): Int = prefs(c).getInt("key_cursor_" + provider, 0)
-    fun setKeyCursor(c: Context, provider: String, index: Int) { prefs(c).edit().putInt("key_cursor_\${provider}", index).apply() }
+    fun setKeyCursor(c: Context, provider: String, index: Int) { prefs(c).edit().putInt("key_cursor_" + provider, index).apply() }
     fun isKeyCoolingDown(c: Context, provider: String, key: String): Boolean {
         val id = key.hashCode().toString()
         val until = prefs(c).getLong("key_block_" + provider + "_" + id, 0L)
@@ -77,7 +77,7 @@ object AppPrefs {
     fun blockKeyForDay(c: Context, provider: String, key: String) {
         val id = key.hashCode().toString()
         val nextDay = (System.currentTimeMillis() / 86_400_000L + 1L) * 86_400_000L
-        prefs(c).edit().putLong("key_block_\${provider}_$id", nextDay).apply()
+        prefs(c).edit().putLong("key_block_" + provider + "_" + id, nextDay).apply()
     }
 
     @Synchronized fun mayReply(c: Context, fingerprint: String): Boolean {
