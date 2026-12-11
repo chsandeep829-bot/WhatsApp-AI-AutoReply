@@ -211,8 +211,8 @@ class AutoReplyService : NotificationListenerService() {
     }
 
     private fun namePromptFor(message: String): String {
-        val telugu = message.count { it in '\\u0C00'..'\\u0C7F' }
-        val hindi = message.count { it in '\\u0900'..'\\u097F' }
+        val telugu = message.count { it in '\u0C00'..'\u0C7F' }
+        val hindi = message.count { it in '\u0900'..'\u097F' }
         return when {
             telugu > 0 && telugu >= hindi -> "మీకు ఏ పేరుతో సంబోధించాలి?"
             hindi > 0 -> "मैं आपको किस नाम से संबोधित करूँ?"
@@ -221,8 +221,8 @@ class AutoReplyService : NotificationListenerService() {
     }
 
     private fun nameThanksFor(message: String, name: String): String {
-        val telugu = message.count { it in '\\u0C00'..'\\u0C7F' }
-        val hindi = message.count { it in '\\u0900'..'\\u097F' }
+        val telugu = message.count { it in '\u0C00'..'\u0C7F' }
+        val hindi = message.count { it in '\u0900'..'\u097F' }
         return when {
             telugu > 0 && telugu >= hindi -> "ధన్యవాదాలు, $name! మీకు ఎలా సహాయం చేయగలను?"
             hindi > 0 -> "धन्यवाद, $name! मैं आपकी कैसे मदद कर सकता हूँ?"
