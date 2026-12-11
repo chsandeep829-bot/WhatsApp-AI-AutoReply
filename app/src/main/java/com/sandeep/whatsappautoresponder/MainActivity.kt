@@ -202,7 +202,7 @@ private fun AutoReplyScreen() {
                                     model = p.defaultModel
                                     models = emptyList()
                                     AppPrefs.setModelPool(context, emptyList())
-                                    savedKeyCount = AppPrefs.apiKeys(context).size
+                                    savedKeyCount = AppPrefs.apiKeys(context, provider).size
                                     providerMenu = false
                                 }) }
                             }
@@ -224,7 +224,7 @@ private fun AutoReplyScreen() {
                                 if (newKeys.isEmpty()) Toast.makeText(context, "Paste one API key or a valid keys JSON array", Toast.LENGTH_LONG).show()
                                 else {
                                     AppPrefs.saveApiKeys(context, provider, newKeys)
-                                    savedKeyCount = AppPrefs.apiKeys(context).size
+                                    savedKeyCount = AppPrefs.apiKeys(context, provider).size
                                     apiKeyInput = ""
                                     Toast.makeText(context, "Saved $savedKeyCount encrypted API key(s). You will not need to enter them again.", Toast.LENGTH_LONG).show()
                                 }
