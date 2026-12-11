@@ -47,7 +47,7 @@ private fun AutoReplyScreen() {
     var model by remember { mutableStateOf(AppPrefs.model(context)) }
     var instruction by remember { mutableStateOf(AppPrefs.instruction(context)) }
     var apiKey by remember { mutableStateOf(AppPrefs.apiKey(context)) }
-    var models by remember { mutableStateOf(listOf<String>()) }
+    var models by remember { mutableStateOf(AppPrefs.modelPool(context)) }
     var loading by remember { mutableStateOf(false) }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var providerMenu by remember { mutableStateOf(false) }
@@ -64,6 +64,7 @@ private fun AutoReplyScreen() {
         AppPrefs.setReply(context, reply)
         AppPrefs.setProvider(context, provider)
         AppPrefs.setModel(context, model)
+        AppPrefs.setModelPool(context, models)
         AppPrefs.setInstruction(context, instruction)
         AppPrefs.saveApiKey(context, apiKey)
         AppPrefs.setCooldown(context, cooldown)
@@ -100,7 +101,7 @@ private fun AutoReplyScreen() {
                         Text(if (permissionGranted) "  NOTIFICATIONS CONNECTED  " else "  PERMISSION REQUIRED  ", color = if (permissionGranted) Mint else Color(0xFFFFD18A), modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.labelSmall)
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("v1.0.0", color = Muted, style = MaterialTheme.typography.labelSmall)
+                    Text("v1.1.0", color = Muted, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -109,7 +110,7 @@ private fun AutoReplyScreen() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Auto responder", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Reply from WhatsApp notifications", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("One reply per unique incoming message", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = enabled, onCheckedChange = {
                         enabled = it
@@ -136,8 +137,8 @@ private fun AutoReplyScreen() {
             SectionCard("AI REPLY ENGINE") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Use AI to draft replies", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Optional. Requires your own provider key.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Race all loaded models", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("First valid response wins • up to 11 models in parallel", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = aiEnabled, onCheckedChange = { aiEnabled = it; AppPrefs.setAiEnabled(context, it) })
                 }
@@ -145,7 +146,7 @@ private fun AutoReplyScreen() {
                     OutlinedButton(onClick = { providerMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Provider: $provider") }
                     DropdownMenu(expanded = providerMenu, onDismissRequest = { providerMenu = false }) {
                         AiReplyClient.providers.forEach { p -> DropdownMenuItem(text = { Text(p.name) }, onClick = {
-                            provider = p.name; model = p.defaultModel; models = emptyList(); providerMenu = false
+                            provider = p.name; model = p.defaultModel; models = emptyList(); AppPrefs.setModelPool(context, emptyList()); providerMenu = false
                         }) }
                     }
                 }
@@ -163,26 +164,24 @@ private fun AutoReplyScreen() {
                                 val result = withContext(Dispatchers.IO) { runCatching { AiReplyClient.fetchModels(provider, apiKey) } }
                                 loading = false
                                 result.onSuccess { list ->
-                                    models = list
-                                    if (list.isNotEmpty() && model !in list) model = list.first()
-                                    Toast.makeText(context, "Loaded ${list.size} models", Toast.LENGTH_SHORT).show()
+                                    models = list.take(11)
+                                    AppPrefs.setModelPool(context, models)
+                                    if (models.isNotEmpty() && model !in models) model = models.first()
+                                    Toast.makeText(context, "Loaded ${models.size} models for parallel speed test", Toast.LENGTH_SHORT).show()
                                 }.onFailure { Toast.makeText(context, it.message ?: "Could not load models", Toast.LENGTH_LONG).show() }
                             }
                         }
                     }, enabled = !loading) { Text(if (loading) "Loading…" else "Refresh models") }
                     Spacer(Modifier.width(8.dp))
-                    Text("${models.size} available", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text("${models.size} racing", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
+                Text("Fastest model last used: ${AppPrefs.lastRace(context)}", color = Mint, style = MaterialTheme.typography.bodySmall)
                 if (models.isNotEmpty()) {
-                    Box {
-                        OutlinedButton(onClick = { modelMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("Model: $model") }
-                        DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }, modifier = Modifier.heightIn(max = 320.dp)) {
-                            models.take(100).forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { model = item; modelMenu = false }) }
-                        }
-                    }
-                } else OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Model ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Text("Models included in race (first 11):", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    models.forEach { Text("• $it", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                } else OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("Fallback model ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(value = instruction, onValueChange = { instruction = it }, label = { Text("AI instructions") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                Text("Your key is encrypted on this device. Message text is sent directly to the selected provider only when AI mode is on. Provider usage may cost money.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text("Your key is encrypted on this device. The incoming message is sent to every selected model provider in parallel. Up to 11 requests can be billed for one message. Only the first valid reply is sent; other replies are ignored.", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
