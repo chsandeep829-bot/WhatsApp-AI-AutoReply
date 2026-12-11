@@ -28,6 +28,7 @@ class AutoReplyService : NotificationListenerService() {
         val message = (extras.getCharSequence("android.bigText")?.toString()
             ?: extras.getCharSequence("android.text")?.toString()).orEmpty().trim()
         if (sender.isBlank() || message.isBlank() || sender.equals("WhatsApp", true) || sender.equals("WhatsApp Business", true)) return
+        if (AppPrefs.isOwnReplyNotification(this, sender, message)) { Log.d("AutoReplyService", "Ignoring own reply notification"); return }
         val action = sbn.notification.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true && a.actionIntent != null } ?: return
         val inputs = action.remoteInputs ?: return
 
@@ -55,7 +56,7 @@ class AutoReplyService : NotificationListenerService() {
                     AppPrefs.setLastRace(this@AutoReplyService, "AI disabled • fallback reply used")
                     AppPrefs.reply(this@AutoReplyService)
                 }
-                if (text.isNotBlank()) sendReply(action.actionIntent, inputs, text)
+                if (text.isNotBlank() && sendReply(action.actionIntent, inputs, text)) AppPrefs.rememberSentReply(this@AutoReplyService, sender, text)
                 }
             } catch (e: Exception) {
                 Log.e("AutoReplyService", "AI generation failed; no generic fallback sent", e)
@@ -66,13 +67,14 @@ class AutoReplyService : NotificationListenerService() {
         }
     }
 
-    private fun sendReply(pendingIntent: android.app.PendingIntent, inputs: Array<RemoteInput>, text: String) {
+    private fun sendReply(pendingIntent: android.app.PendingIntent, inputs: Array<RemoteInput>, text: String): Boolean {
         try {
             val fillIn = Intent()
             val results = android.os.Bundle()
             inputs.filter { it.allowFreeFormInput }.forEach { results.putCharSequence(it.resultKey, text) }
             RemoteInput.addResultsToIntent(inputs, fillIn, results)
             pendingIntent.send(this, 0, fillIn)
-        } catch (e: Exception) { Log.e("AutoReplyService", "Reply action failed", e) }
+            return true
+        } catch (e: Exception) { Log.e("AutoReplyService", "Reply action failed", e); return false }
     }
 }
