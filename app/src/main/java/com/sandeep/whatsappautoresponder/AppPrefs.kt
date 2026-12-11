@@ -57,8 +57,9 @@ object AppPrefs {
     }
     fun apiKeys(c: Context, provider: String): List<String> = try {
         val p = prefs(c)
-        val ivText = p.getString("api_iv_" + provider, null) ?: p.getString("api_iv", null) ?: return emptyList()
-        val dataText = p.getString("api_cipher_" + provider, null) ?: p.getString("api_cipher", null) ?: return emptyList()
+        val legacyAllowed = provider == provider(c)
+        val ivText = p.getString("api_iv_" + provider, null) ?: (if (legacyAllowed) p.getString("api_iv", null) else null) ?: throw IllegalStateException("No saved key")
+        val dataText = p.getString("api_cipher_" + provider, null) ?: (if (legacyAllowed) p.getString("api_cipher", null) else null) ?: throw IllegalStateException("No saved key")
         val iv = Base64.decode(ivText, Base64.NO_WRAP)
         val data = Base64.decode(dataText, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
