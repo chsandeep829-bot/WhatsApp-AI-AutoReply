@@ -26,8 +26,8 @@ object AiReplyClient {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
-            c.connectTimeout = 8000
-            c.readTimeout = 15000
+            c.connectTimeout = 12000
+            c.readTimeout = 45000
             c.setRequestProperty("Authorization", "Bearer $key")
             c.setRequestProperty("Content-Type", "application/json")
             if (body != null) { c.doOutput = true; c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) } }
@@ -62,13 +62,14 @@ object AiReplyClient {
 
     fun generate(name: String, key: String, model: String, instruction: String, sender: String, incoming: String): String {
         val p = provider(name)
-        val prompt = "Draft a short WhatsApp reply. Display name: ${sender.take(80)}. Incoming message: ${incoming.take(1200)}. User instructions: ${instruction.take(400)}. Return only the reply. Do not invent facts, make commitments, or claim to be the account owner."
+        val prompt = "Write an appropriate WhatsApp reply to the complete incoming message. Keep simple replies concise, but explain fully when the message asks multiple questions or needs detail. Display name: ${sender.take(120)}. Incoming message: ${incoming.take(8000)}. User instructions: ${instruction.take(4000)}. Return only the reply. Do not invent facts, make commitments, or claim to be the account owner."
         if (p.gemini) {
             val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+                .put("generationConfig", JSONObject().put("maxOutputTokens", 512))
             val url = "${p.chatUrl}/${model}:generateContent?key=${URLEncoder.encode(key, "UTF-8")}"
             val c = URL(url).openConnection() as HttpURLConnection
             try {
-                c.requestMethod = "POST"; c.connectTimeout = 8000; c.readTimeout = 15000
+                c.requestMethod = "POST"; c.connectTimeout = 12000; c.readTimeout = 45000
                 c.setRequestProperty("Content-Type", "application/json"); c.doOutput = true
                 c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = c.responseCode
@@ -76,16 +77,16 @@ object AiReplyClient {
                 val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) throw IllegalStateException("Gemini request failed: $code: ${raw.take(180)}")
                 return JSONObject(raw).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
-                    ?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty().trim().take(700)
+                    ?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty().trim().take(2000)
             } finally { c.disconnect() }
         }
         val body = JSONObject().put("model", model)
             .put("messages", JSONArray()
                 .put(JSONObject().put("role", "system").put("content", "Return only a concise, safe WhatsApp reply."))
                 .put(JSONObject().put("role", "user").put("content", prompt)))
-            .put("temperature", 0.5).put("max_completion_tokens", 180)
+            .put("temperature", 0.5).put("max_completion_tokens", 512)
         return JSONObject(request(p.chatUrl, "POST", key, body.toString()))
-            .optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty().trim().take(700)
+            .optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty().trim().take(2000)
     }
 
     data class KeyResult(val text: String, val model: String, val keyNumber: Int, val elapsedMs: Long)
