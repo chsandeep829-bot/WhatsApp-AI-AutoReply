@@ -90,6 +90,8 @@ private fun AutoReplyScreen() {
     var provider by remember { mutableStateOf(AppPrefs.provider(context)) }
     var model by remember { mutableStateOf(AppPrefs.model(context)) }
     var instruction by remember { mutableStateOf(AppPrefs.instruction(context)) }
+    var adminPhone by remember { mutableStateOf(AppPrefs.adminPhone(context)) }
+    var adminPasswordInput by remember { mutableStateOf("") }
     var apiKeyInput by remember { mutableStateOf("") }
     var savedKeyCount by remember { mutableIntStateOf(AppPrefs.apiKeys(context, provider).size) }
     var models by remember { mutableStateOf(AppPrefs.modelPool(context)) }
@@ -110,6 +112,7 @@ private fun AutoReplyScreen() {
         AppPrefs.setModel(context, model)
         AppPrefs.setModelPool(context, models)
         AppPrefs.setInstruction(context, instruction)
+        AppPrefs.setAdminPhone(context, adminPhone)
     }
 
     if (showPermissionDialog) {
@@ -209,6 +212,49 @@ private fun AutoReplyScreen() {
                 }
                 item {
                     SectionCard("AI & API KEY VAULT") {
+                        Text("ADMIN MODE • WHATSAPP COMMAND ACCESS", color = Mint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        OutlinedTextField(
+                            value = adminPhone,
+                            onValueChange = { adminPhone = it },
+                            label = { Text("Admin WhatsApp phone number") },
+                            placeholder = { Text("+919XXXXXXXXX") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = adminPasswordInput,
+                            onValueChange = { adminPasswordInput = it },
+                            label = { Text("Set / change private admin password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            val digits = adminPhone.filter { it.isDigit() }
+                            if (digits.length < 8) {
+                                Toast.makeText(context, "Enter the admin phone number with country code", Toast.LENGTH_LONG).show()
+                            } else if (adminPasswordInput.isNotBlank() && adminPasswordInput.length < 8) {
+                                Toast.makeText(context, "Use an admin password with at least 8 characters", Toast.LENGTH_LONG).show()
+                            } else {
+                                AppPrefs.setAdminPhone(context, adminPhone)
+                                if (adminPasswordInput.isNotBlank()) {
+                                    AppPrefs.setAdminPassword(context, adminPasswordInput)
+                                    adminPasswordInput = ""
+                                }
+                                AppPrefs.endAdminSession(context)
+                                Toast.makeText(context, "Admin settings saved securely on this device", Toast.LENGTH_LONG).show()
+                            }
+                        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Ink)) {
+                            Text("SAVE ADMIN SECURITY")
+                        }
+                        Text(
+                            if (AppPrefs.adminConfigured(context)) "Admin credentials configured • password encrypted with Android Keystore" else "Set a phone number and password to enable admin mode.",
+                            color = Muted, style = MaterialTheme.typography.bodySmall
+                        )
+                        Text("Admin must message from the configured number. After password verification, send INSTRUCTION: followed by your new AI behavior rules. Send LOGOUT to end the 30-minute admin session. The password is never sent to the AI provider.",
+                            color = Muted, style = MaterialTheme.typography.bodySmall
+                        )
+                        HorizontalDivider(color = Color(0xFF284238))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("AI auto-reply", color = Color.White, fontWeight = FontWeight.SemiBold)
