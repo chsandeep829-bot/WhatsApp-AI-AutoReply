@@ -87,6 +87,53 @@ object AppPrefs {
         prefs(c).edit().putLong("key_block_" + provider + "_" + id, nextDay).apply()
     }
 
+    // Admin credentials are encrypted with the Android Keystore key; never send them to an AI provider.
+    private fun normalizeAdminPhone(value: String): String = value.filter { it.isDigit() }
+    fun adminPhone(c: Context): String = prefs(c).getString("admin_phone", "").orEmpty()
+    fun setAdminPhone(c: Context, value: String) {
+        prefs(c).edit().putString("admin_phone", normalizeAdminPhone(value)).apply()
+    }
+    fun adminConfigured(c: Context): Boolean = adminPhone(c).length >= 8 && adminPassword(c).isNotBlank()
+    private fun adminPassword(c: Context): String = try {
+        val p = prefs(c)
+        val ivText = p.getString("admin_password_iv", null) ?: return ""
+        val dataText = p.getString("admin_password_cipher", null) ?: return ""
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
+        String(cipher.doFinal(Base64.decode(dataText, Base64.NO_WRAP)), Charsets.UTF_8)
+    } catch (_: Exception) { "" }
+    fun setAdminPassword(c: Context, value: String) {
+        if (value.isBlank()) {
+            prefs(c).edit().remove("admin_password_iv").remove("admin_password_cipher").apply()
+            return
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        prefs(c).edit().putString("admin_password_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("admin_password_cipher", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+    }
+    fun adminPasswordMatches(c: Context, candidate: String): Boolean {
+        val saved = adminPassword(c)
+        return saved.isNotBlank() && MessageDigest.isEqual(saved.toByteArray(Charsets.UTF_8), candidate.trim().toByteArray(Charsets.UTF_8))
+    }
+    fun isAdminSender(c: Context, senderUri: String, title: String): Boolean {
+        val expected = adminPhone(c)
+        if (expected.isBlank()) return false
+        val uriNumber = runCatching {
+            val uri = android.net.Uri.parse(senderUri)
+            if (uri.scheme.equals("tel", true)) uri.schemeSpecificPart.filter { it.isDigit() } else ""
+        }.getOrDefault("")
+        val titleNumber = title.filter { it.isDigit() }.takeIf { title.any { ch -> ch.isDigit() } }.orEmpty()
+        // Require a complete phone-number match. Never trust a display name as admin identity.
+        return uriNumber == expected || titleNumber == expected
+    }
+    fun adminAwaitingPassword(c: Context) = prefs(c).getBoolean("admin_waiting_password", false)
+    fun setAdminAwaitingPassword(c: Context, value: Boolean) { prefs(c).edit().putBoolean("admin_waiting_password", value).apply() }
+    fun adminSessionActive(c: Context): Boolean = System.currentTimeMillis() < prefs(c).getLong("admin_session_until", 0L)
+    fun startAdminSession(c: Context) { prefs(c).edit().putLong("admin_session_until", System.currentTimeMillis() + 30L * 60L * 1000L).putBoolean("admin_waiting_password", false).apply() }
+    fun endAdminSession(c: Context) { prefs(c).edit().remove("admin_session_until").putBoolean("admin_waiting_password", false).apply() }
+
     // Per-contact names are stored locally on this device. Keys are hashed so raw
     // phone numbers or WhatsApp identifiers are not used as preference names.
     private fun contactStorageKey(contactId: String): String {
