@@ -113,14 +113,25 @@ class AutoReplyService : NotificationListenerService() {
                         "hi", "hii", "hiii", "hello", "helo", "hlo", "hey", "heyy",
                         "good morning", "good afternoon", "good evening"
                     )
-                    val looksLikeName = message.trim().matches(Regex("[\\p{L}][\\p{L} .'-]{1,39}"))
+                    val explicitName = Regex("(?i)^(?:my name is|i am|i'm|this is)\\s+([\\p{L}][\\p{L} .'-]{1,39})$").find(message.trim())?.groupValues?.getOrNull(1)?.trim()
+                    val plainName = message.trim()
+                    val looksLikeName = explicitName != null || (
+                        plainName.matches(Regex("[\\p{L}][\\p{L} .'-]{1,39}")) &&
+                        plainName.split(Regex("\\s+")).size <= 3 &&
+                        !plainName.contains("?") && !plainName.contains("!") &&
+                        !normalized.startsWith("what ") && !normalized.startsWith("how ") &&
+                        !normalized.startsWith("where ") && !normalized.startsWith("when ") &&
+                        !normalized.startsWith("why ") && !normalized.startsWith("can ") &&
+                        !normalized.startsWith("do ") && !normalized.startsWith("is ") &&
+                        !normalized.startsWith("are ") && !normalized.startsWith("please ")
+                    )
                     val text = when {
                         currentName.isBlank() && !awaitingName -> {
                             AppPrefs.setAwaitingContactName(this@AutoReplyService, contactId, true)
                             "Thank you for contacting Sandeep Developments! May I know your name so I can address you personally?"
                         }
                         currentName.isBlank() && awaitingName && looksLikeName && !isGreetingOnly -> {
-                            val newName = message.trim().replace(Regex("\\s+"), " ").take(50)
+                            val newName = (explicitName ?: message.trim()).replace(Regex("\\s+"), " ").take(50)
                             AppPrefs.saveContactName(this@AutoReplyService, contactId, newName)
                             "Thank you, $newName! How can I help you today?"
                         }
