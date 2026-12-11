@@ -89,36 +89,55 @@ object AiReplyClient {
             .optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty().trim().take(700)
     }
 
-    // Races up to 11 user-selected provider models. The first valid reply wins; every other result is ignored.
-    suspend fun generateFastest(
-        name: String, key: String, models: List<String>, fallbackModel: String,
+    data class KeyResult(val text: String, val model: String, val keyNumber: Int, val elapsedMs: Long)
+
+    private fun shouldRotate(error: Throwable): Boolean {
+        val msg = error.message.orEmpty().lowercase()
+        return msg.contains("provider error 401") || msg.contains("provider error 403") ||
+            msg.contains("provider error 408") || msg.contains("provider error 429") ||
+            msg.contains("provider error 500") || msg.contains("provider error 502") ||
+            msg.contains("provider error 503") || msg.contains("provider error 504") ||
+            msg.contains("gemini request failed: 401") || msg.contains("gemini request failed: 403") ||
+            msg.contains("gemini request failed: 408") || msg.contains("gemini request failed: 429") ||
+            msg.contains("gemini request failed: 500") || msg.contains("gemini request failed: 502") ||
+            msg.contains("gemini request failed: 503") || msg.contains("gemini request failed: 504") ||
+            msg.contains("quota") || msg.contains("resource_exhausted") ||
+            error is java.io.IOException
+    }
+
+    private fun isDailyQuotaFailure(error: Throwable): Boolean {
+        val msg = error.message.orEmpty().lowercase()
+        return msg.contains("429") || msg.contains("quota") || msg.contains("resource_exhausted") ||
+            msg.contains("401") || msg.contains("403")
+    }
+
+    // Strict sequential failover: one request at a time, one successful reply returned.
+    suspend fun generateWithKeyFallback(
+        context: android.content.Context,
+        name: String, keys: List<String>, model: String,
         instruction: String, sender: String, incoming: String
-    ): RaceResult = coroutineScope {
-        val candidates = (models.ifEmpty { listOf(fallbackModel) }).distinct().take(11)
+    ): KeyResult = withContext(Dispatchers.IO) {
+        val cleanKeys = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleanKeys.isEmpty()) throw IllegalStateException("Add at least one API key in AI settings")
+        val startIndex = AppPrefs.keyCursor(context, name).let { ((it % cleanKeys.size) + cleanKeys.size) % cleanKeys.size }
+        val order = cleanKeys.indices.map { (startIndex + it) % cleanKeys.size }
+            .filter { !AppPrefs.isKeyCoolingDown(context, name, cleanKeys[it]) }
+        if (order.isEmpty()) throw IllegalStateException("All saved API keys are temporarily paused after quota or authentication errors. Try again tomorrow or replace the keys.")
         val started = System.nanoTime()
-        val completed = kotlinx.coroutines.channels.Channel<Result<RaceResult>>(candidates.size)
-        val jobs = candidates.map { candidate ->
-            async {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching { generate(name, key, candidate, instruction, sender, incoming) }
-                        .map { it.trim() }
-                        .map { text -> if (text.isBlank()) throw IllegalStateException("Empty response") else text }
-                        .map { text -> RaceResult(text, candidate, (System.nanoTime() - started) / 1_000_000L) }
-                }
-                completed.send(result)
+        var lastError: Throwable? = null
+        for (index in order) {
+            try {
+                val answer = generate(name, cleanKeys[index], model, instruction, sender, incoming).trim()
+                if (answer.isBlank()) throw IllegalStateException("The AI provider returned an empty reply")
+                AppPrefs.setKeyCursor(context, name, index)
+                return@withContext KeyResult(answer.take(700), model, index + 1, (System.nanoTime() - started) / 1_000_000L)
+            } catch (error: Throwable) {
+                lastError = error
+                if (!shouldRotate(error)) throw error
+                if (isDailyQuotaFailure(error)) AppPrefs.blockKeyForDay(context, name, cleanKeys[index])
+                // Do not run concurrent requests: only advance after this key has failed.
             }
         }
-        var winner: RaceResult? = null
-        var remaining = candidates.size
-        var lastError: Throwable? = null
-        while (winner == null && remaining > 0) {
-            val result = completed.receive()
-            remaining--
-            result.onSuccess { winner = it }.onFailure { lastError = it }
-        }
-        // Cancel pending coroutines as soon as one model wins. sendReply is called once by the service.
-        jobs.forEach { it.cancel() }
-        completed.close()
-        winner ?: throw IllegalStateException("No model returned a reply", lastError)
+        throw IllegalStateException("No saved API key is currently able to generate a reply.", lastError)
     }
 }
