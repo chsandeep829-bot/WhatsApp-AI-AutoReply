@@ -109,6 +109,10 @@ class AutoReplyService : NotificationListenerService() {
                     val currentName = AppPrefs.contactName(this@AutoReplyService, contactId)
                     val awaitingName = AppPrefs.isAwaitingContactName(this@AutoReplyService, contactId)
                     val isAdmin = AppPrefs.isAdminSender(this@AutoReplyService, senderIdentifier, title)
+                    // Never save admin authentication or command messages in customer history.
+                    val conversationRecordId = if (!isAdmin) ConversationStore.recordIncoming(
+                        this@AutoReplyService, contactId, sender, message, messageTime
+                    ) else null
                     val adminSession = isAdmin && AppPrefs.adminSessionActive(this@AutoReplyService)
                     val adminAwaitingPassword = isAdmin && AppPrefs.adminAwaitingPassword(this@AutoReplyService)
                     val normalized = message.trim().lowercase().replace(Regex("[^a-z ]"), "").trim()
@@ -199,7 +203,9 @@ class AutoReplyService : NotificationListenerService() {
                             AppPrefs.reply(this@AutoReplyService)
                         }
                     }
-                    if (text.isNotBlank() && sendReply(action.actionIntent, inputs, text)) {
+                    val replySent = text.isNotBlank() && sendReply(action.actionIntent, inputs, text)
+                    ConversationStore.completeReply(this@AutoReplyService, conversationRecordId, text, replySent)
+                    if (replySent) {
                         AppPrefs.rememberSentReply(this@AutoReplyService, sender, text)
                     }
                 }
