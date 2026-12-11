@@ -10,12 +10,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
 class AutoReplyService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val supported = setOf("com.whatsapp", "com.whatsapp.w4b")
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    private val replyMutex = Mutex()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!AppPrefs.enabled(this) || sbn.packageName !in supported) return
@@ -35,6 +38,7 @@ class AutoReplyService : NotificationListenerService() {
 
         scope.launch {
             try {
+                replyMutex.withLock {
                 val aiOn = AppPrefs.aiEnabled(this@AutoReplyService)
                 val provider = AppPrefs.provider(this@AutoReplyService)
                 val keys = AppPrefs.apiKeys(this@AutoReplyService, provider)
@@ -52,6 +56,7 @@ class AutoReplyService : NotificationListenerService() {
                     AppPrefs.reply(this@AutoReplyService)
                 }
                 if (text.isNotBlank()) sendReply(action.actionIntent, inputs, text)
+                }
             } catch (e: Exception) {
                 Log.e("AutoReplyService", "AI generation failed; no generic fallback sent", e)
                 AppPrefs.setLastRace(this@AutoReplyService, "AI error: ${e.message.orEmpty().take(100)}")
