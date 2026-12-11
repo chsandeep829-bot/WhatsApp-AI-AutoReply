@@ -43,7 +43,7 @@ private fun parseProviderKeys(raw: String, provider: String): List<String> {
     if (input.isBlank()) return emptyList()
     return try {
         val json = JSONObject(input)
-        val keyName = provider.lowercase().replaceFirstChar { it.uppercase() }.replace(" ", "") .replaceFirstChar { it.lowercase() } + "Keys"
+        val keyName = provider.lowercase().replace(" ", "") + "Keys"
         val array = json.optJSONArray(keyName) ?: json.optJSONArray("apiKeys") ?: json.optJSONArray("keys")
         if (array != null) (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf(String::isNotBlank) }
         else emptyList()
