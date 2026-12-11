@@ -93,7 +93,7 @@ object AppPrefs {
         val now = System.currentTimeMillis()
         val id = fingerprint.trim().lowercase().replace(Regex("\\s+"), " ").hashCode().toString()
         val last = p.getLong("last_$id", 0L)
-        if (now - last < cooldown(c) * 60_000L) return false
+        if (now - last < DUPLICATE_WINDOW_MS) return false
         // Commit synchronously so rapid duplicate notification callbacks cannot both pass.
         if (!p.edit().putLong("last_$id", now).commit()) return false
         return true
