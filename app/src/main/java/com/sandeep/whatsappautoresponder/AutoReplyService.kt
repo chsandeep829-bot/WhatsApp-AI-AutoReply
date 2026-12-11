@@ -9,10 +9,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 class AutoReplyService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val supported = setOf("com.whatsapp", "com.whatsapp.w4b")
+    private val inFlight = ConcurrentHashMap.newKeySet<String>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!AppPrefs.enabled(this) || sbn.packageName !in supported) return
