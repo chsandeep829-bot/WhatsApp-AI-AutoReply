@@ -183,7 +183,7 @@ private fun AutoReplyScreen() {
                 item {
                     SectionCard("QUICK REPLY") {
                         OutlinedTextField(value = reply, onValueChange = { reply = it }, label = { Text("Fallback auto-reply") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
-                        Text("Used only when AI is disabled or all saved keys fail.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Used only when AI is disabled. If AI generation fails, no generic reply is sent.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 item {
