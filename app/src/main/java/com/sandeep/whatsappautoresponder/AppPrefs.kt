@@ -24,6 +24,10 @@ object AppPrefs {
     fun setProvider(c: Context, v: String) { prefs(c).edit().putString("provider", v).apply() }
     fun model(c: Context) = prefs(c).getString("model", "gemini-2.5-flash") ?: ""
     fun setModel(c: Context, v: String) { prefs(c).edit().putString("model", v).apply() }
+    fun modelPool(c: Context): List<String> = prefs(c).getString("model_pool", "").orEmpty().split("\n").filter { it.isNotBlank() }.distinct().take(11)
+    fun setModelPool(c: Context, models: List<String>) { prefs(c).edit().putString("model_pool", models.distinct().take(11).joinToString("\n")).apply() }
+    fun lastRace(c: Context) = prefs(c).getString("last_race", "No model test yet") ?: "No model test yet"
+    fun setLastRace(c: Context, value: String) { prefs(c).edit().putString("last_race", value).apply() }
     fun instruction(c: Context) = prefs(c).getString("instruction", "Write a short, friendly reply. Do not claim to be the account owner.") ?: ""
     fun setInstruction(c: Context, v: String) { prefs(c).edit().putString("instruction", v).apply() }
     fun cooldown(c: Context) = prefs(c).getInt("cooldown", 60)
@@ -54,12 +58,15 @@ object AppPrefs {
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
         String(cipher.doFinal(data), Charsets.UTF_8)
     } catch (_: Exception) { "" }
+
     @Synchronized fun mayReply(c: Context, fingerprint: String): Boolean {
-        val p = prefs(c); val now = System.currentTimeMillis()
-        val id = fingerprint.hashCode().toString()
+        val p = prefs(c)
+        val now = System.currentTimeMillis()
+        val id = fingerprint.trim().lowercase().replace(Regex("\\s+"), " ").hashCode().toString()
         val last = p.getLong("last_$id", 0L)
         if (now - last < cooldown(c) * 60_000L) return false
-        p.edit().putLong("last_$id", now).apply()
+        // Commit synchronously so rapid duplicate notification callbacks cannot both pass.
+        if (!p.edit().putLong("last_$id", now).commit()) return false
         return true
     }
 }
