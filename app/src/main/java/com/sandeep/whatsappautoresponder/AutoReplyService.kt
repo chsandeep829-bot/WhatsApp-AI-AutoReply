@@ -55,13 +55,10 @@ class AutoReplyService : NotificationListenerService() {
         // Use only sender metadata explicitly exposed by WhatsApp in the notification.
         // A tel: URI can provide a number; opaque identifiers are passed as metadata, not guessed.
         val senderIdentifier = latest?.third?.second.orEmpty().take(200)
-        val contactContext = buildString {
-            if (sender.isNotBlank()) append("Display name: ").append(sender)
-            if (senderIdentifier.isNotBlank()) {
-                if (isNotEmpty()) append("; ")
-                append("WhatsApp-provided contact identifier: ").append(senderIdentifier)
-            }
-        }
+        // Prefer a stable identifier exposed by WhatsApp; otherwise use the chat title.
+        // Notification access cannot reveal a phone number or username that WhatsApp hides.
+        val contactId = senderIdentifier.ifBlank { "${sbn.packageName}:$title" }
+        val savedContactName = AppPrefs.contactName(this, contactId)
         // MessagingStyle exposes the account's own display name. Never auto-reply
         // when the newest message was authored by this WhatsApp account.
         val selfDisplayName = extras.getCharSequence("android.selfDisplayName")?.toString()?.trim().orEmpty()
@@ -109,22 +106,53 @@ class AutoReplyService : NotificationListenerService() {
                     val aiOn = AppPrefs.aiEnabled(this@AutoReplyService)
                     val provider = AppPrefs.provider(this@AutoReplyService)
                     val keys = AppPrefs.apiKeys(this@AutoReplyService, provider)
-                    val text = if (aiOn) {
-                        if (keys.isEmpty()) {
-                            AppPrefs.setLastRace(this@AutoReplyService, "AI error: no saved API keys for $provider")
-                            Log.e("AutoReplyService", "AI enabled but no saved keys; no fallback sent")
-                            return@withLock
+                    val currentName = AppPrefs.contactName(this@AutoReplyService, contactId)
+                    val awaitingName = AppPrefs.isAwaitingContactName(this@AutoReplyService, contactId)
+                    val normalized = message.trim().lowercase().replace(Regex("[^a-z ]"), "").trim()
+                    val isGreetingOnly = normalized in setOf(
+                        "hi", "hii", "hiii", "hello", "helo", "hlo", "hey", "heyy",
+                        "good morning", "good afternoon", "good evening"
+                    )
+                    val looksLikeName = message.trim().matches(Regex("[\\p{L}][\\p{L} .'-]{1,39}"))
+                    val text = when {
+                        currentName.isBlank() && !awaitingName -> {
+                            AppPrefs.setAwaitingContactName(this@AutoReplyService, contactId, true)
+                            "Thank you for contacting Sandeep Developments! May I know your name so I can address you personally?"
                         }
-                        val result = AiReplyClient.generateWithKeyFallback(
-                            this@AutoReplyService, provider, keys,
-                            AiReplyClient.provider(provider).defaultModel,
-                            AppPrefs.instruction(this@AutoReplyService), contactContext, message
-                        )
-                        AppPrefs.setLastRace(this@AutoReplyService, "AI OK • key ${result.keyNumber} • ${result.model} • ${result.elapsedMs} ms")
-                        result.text
-                    } else {
-                        AppPrefs.setLastRace(this@AutoReplyService, "AI disabled • fallback reply used")
-                        AppPrefs.reply(this@AutoReplyService)
+                        currentName.isBlank() && awaitingName && looksLikeName && !isGreetingOnly -> {
+                            val newName = message.trim().replace(Regex("\\s+"), " ").take(50)
+                            AppPrefs.saveContactName(this@AutoReplyService, contactId, newName)
+                            "Thank you, $newName! How can I help you today?"
+                        }
+                        aiOn -> {
+                            if (keys.isEmpty()) {
+                                AppPrefs.setLastRace(this@AutoReplyService, "AI error: no saved API keys for $provider")
+                                Log.e("AutoReplyService", "AI enabled but no saved keys; no fallback sent")
+                                return@withLock
+                            }
+                            val contactContext = buildString {
+                                if (currentName.isNotBlank()) append("Contact's saved preferred name: ").append(currentName)
+                                if (sender.isNotBlank()) {
+                                    if (isNotEmpty()) append("; ")
+                                    append("WhatsApp display name: ").append(sender)
+                                }
+                                if (senderIdentifier.isNotBlank()) {
+                                    if (isNotEmpty()) append("; ")
+                                    append("WhatsApp-provided identifier: ").append(senderIdentifier)
+                                }
+                            }
+                            val result = AiReplyClient.generateWithKeyFallback(
+                                this@AutoReplyService, provider, keys,
+                                AiReplyClient.provider(provider).defaultModel,
+                                AppPrefs.instruction(this@AutoReplyService), contactContext, message
+                            )
+                            AppPrefs.setLastRace(this@AutoReplyService, "AI OK • key ${result.keyNumber} • ${result.model} • ${result.elapsedMs} ms")
+                            result.text
+                        }
+                        else -> {
+                            AppPrefs.setLastRace(this@AutoReplyService, "AI disabled • fallback reply used")
+                            AppPrefs.reply(this@AutoReplyService)
+                        }
                     }
                     if (text.isNotBlank() && sendReply(action.actionIntent, inputs, text)) {
                         AppPrefs.rememberSentReply(this@AutoReplyService, sender, text)
