@@ -134,7 +134,7 @@ private fun AutoReplyScreen() {
             ModalDrawerSheet(drawerContainerColor = Panel) {
                 Text("SANDEEP LABS", color = Mint, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
                 HorizontalDivider(color = Color(0xFF284238))
-                val destinations = listOf("Dashboard" to 0, "Automation" to 1, "Quick reply" to 2, "AI & API keys" to 3, "Save settings" to 4, "About" to 5)
+                val destinations = listOf("Dashboard" to 0, "Automation" to 1, "Quick reply" to 2, "Universal profile" to 3, "AI & API keys" to 4, "Save settings" to 5, "About" to 6)
                 destinations.forEach { (label, index) ->
                     NavigationDrawerItem(
                         label = { Text(label) },
@@ -209,6 +209,9 @@ private fun AutoReplyScreen() {
                         OutlinedTextField(value = reply, onValueChange = { reply = it }, label = { Text("Fallback auto-reply") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                         Text("Used only when AI is disabled. If AI generation fails, no generic reply is sent.", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
+                }
+                item {
+                    UniversalAssistantSettings()
                 }
                 item {
                     SectionCard("AI & API KEY VAULT") {

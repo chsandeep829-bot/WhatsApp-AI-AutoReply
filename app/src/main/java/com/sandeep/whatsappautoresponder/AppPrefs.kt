@@ -214,4 +214,48 @@ object AppPrefs {
         }
         return edit.commit()
     }
+
+    // Universal user profile and assistant preferences. Each installation owns its own settings.
+    fun profileMode(c: Context) = prefs(c).getString("profile_mode", "Personal") ?: "Personal"
+    fun setProfileMode(c: Context, v: String) { prefs(c).edit().putString("profile_mode", v.take(20)).apply() }
+    fun profileName(c: Context) = prefs(c).getString("profile_name", "").orEmpty()
+    fun setProfileName(c: Context, v: String) { prefs(c).edit().putString("profile_name", v.trim().take(80)).apply() }
+    fun businessName(c: Context) = prefs(c).getString("business_name", "").orEmpty()
+    fun setBusinessName(c: Context, v: String) { prefs(c).edit().putString("business_name", v.trim().take(100)).apply() }
+    fun businessDescription(c: Context) = prefs(c).getString("business_description", "").orEmpty()
+    fun setBusinessDescription(c: Context, v: String) { prefs(c).edit().putString("business_description", v.trim().take(2000)).apply() }
+    fun businessWebsite(c: Context) = prefs(c).getString("business_website", "").orEmpty()
+    fun setBusinessWebsite(c: Context, v: String) { prefs(c).edit().putString("business_website", v.trim().take(300)).apply() }
+    fun knowledgeBase(c: Context) = prefs(c).getString("knowledge_base", "").orEmpty()
+    fun setKnowledgeBase(c: Context, v: String) { prefs(c).edit().putString("knowledge_base", v.trim().take(6000)).apply() }
+    fun replyLanguage(c: Context) = prefs(c).getString("reply_language", "Auto Detect") ?: "Auto Detect"
+    fun setReplyLanguage(c: Context, v: String) { prefs(c).edit().putString("reply_language", v.take(30)).apply() }
+    fun personality(c: Context) = prefs(c).getString("personality", "Friendly") ?: "Friendly"
+    fun setPersonality(c: Context, v: String) { prefs(c).edit().putString("personality", v.take(40)).apply() }
+    fun memoryEnabled(c: Context) = prefs(c).getBoolean("memory_enabled", false)
+    fun setMemoryEnabled(c: Context, v: Boolean) { prefs(c).edit().putBoolean("memory_enabled", v).apply() }
+    fun emergencyPaused(c: Context) = prefs(c).getBoolean("emergency_paused", false)
+    fun setEmergencyPaused(c: Context, v: Boolean) { prefs(c).edit().putBoolean("emergency_paused", v).apply() }
+    fun replyApprovalEnabled(c: Context) = prefs(c).getBoolean("reply_approval_enabled", false)
+    fun setReplyApprovalEnabled(c: Context, v: Boolean) { prefs(c).edit().putBoolean("reply_approval_enabled", v).apply() }
+    fun voiceReplyMode(c: Context) = prefs(c).getString("voice_reply_mode", "Text + voice") ?: "Text + voice"
+    fun setVoiceReplyMode(c: Context, v: String) { prefs(c).edit().putString("voice_reply_mode", v.take(30)).apply() }
+    fun incomingVoiceMode(c: Context) = prefs(c).getString("incoming_voice_mode", "Transcribe") ?: "Transcribe"
+    fun setIncomingVoiceMode(c: Context, v: String) { prefs(c).edit().putString("incoming_voice_mode", v.take(30)).apply() }
+
+    fun assistantContext(c: Context): String = buildString {
+        val mode = profileMode(c)
+        append("User mode: ").append(mode).append(". ")
+        profileName(c).takeIf { it.isNotBlank() }?.let { append("User display name: ").append(it).append(". ") }
+        if (mode.equals("Business", true)) {
+            businessName(c).takeIf { it.isNotBlank() }?.let { append("Business name: ").append(it).append(". ") }
+            businessDescription(c).takeIf { it.isNotBlank() }?.let { append("Business description: ").append(it).append(". ") }
+            businessWebsite(c).takeIf { it.isNotBlank() }?.let { append("Business website: ").append(it).append(". ") }
+            knowledgeBase(c).takeIf { it.isNotBlank() }?.let { append("Business knowledge supplied by the user: ").append(it).append(". ") }
+        }
+        append("Preferred reply language: ").append(replyLanguage(c)).append(". ")
+        append("Reply personality: ").append(personality(c)).append(". ")
+        if (memoryEnabled(c)) append("Memory preference is enabled, but only use earlier messages if actually available in context. ")
+        else append("Do not claim to remember earlier conversations. ")
+    }
 }

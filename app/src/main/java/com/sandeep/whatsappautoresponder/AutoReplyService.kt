@@ -21,7 +21,7 @@ class AutoReplyService : NotificationListenerService() {
     private val replyMutex = Mutex()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!AppPrefs.enabled(this) || sbn.packageName !in supported) return
+        if (!AppPrefs.enabled(this) || AppPrefs.emergencyPaused(this) || sbn.packageName !in supported) return
         val notification = sbn.notification ?: return
         if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         val extras = notification.extras ?: return
@@ -162,12 +162,12 @@ class AutoReplyService : NotificationListenerService() {
                         }
                         currentName.isBlank() && !awaitingName -> {
                             AppPrefs.setAwaitingContactName(this@AutoReplyService, contactId, true)
-                            "Thank you for contacting Sandeep Developments! May I know your name so I can address you personally?"
+                            namePromptFor(message)
                         }
                         currentName.isBlank() && awaitingName && looksLikeName && !isGreetingOnly -> {
                             val newName = (explicitName ?: message.trim()).replace(Regex("\\s+"), " ").take(50)
                             AppPrefs.saveContactName(this@AutoReplyService, contactId, newName)
-                            "Thank you, $newName! How can I help you today?"
+                            nameThanksFor(message, newName)
                         }
                         aiOn -> {
                             if (keys.isEmpty()) {
@@ -189,7 +189,7 @@ class AutoReplyService : NotificationListenerService() {
                             val result = AiReplyClient.generateWithKeyFallback(
                                 this@AutoReplyService, provider, keys,
                                 AiReplyClient.provider(provider).defaultModel,
-                                AppPrefs.instruction(this@AutoReplyService), contactContext, message
+                                (AppPrefs.instruction(this@AutoReplyService) + "\n\n" + AppPrefs.assistantContext(this@AutoReplyService)), contactContext, message
                             )
                             AppPrefs.setLastRace(this@AutoReplyService, "AI OK • key ${result.keyNumber} • ${result.model} • ${result.elapsedMs} ms")
                             result.text
@@ -207,6 +207,26 @@ class AutoReplyService : NotificationListenerService() {
                 Log.e("AutoReplyService", "Reply processing failed; no second send will be attempted", e)
                 AppPrefs.setLastRace(this@AutoReplyService, "AI/reply error: ${e.message.orEmpty().take(100)}")
             }
+        }
+    }
+
+    private fun namePromptFor(message: String): String {
+        val telugu = message.count { it in '\u0C00'..'\u0C7F' }
+        val hindi = message.count { it in '\u0900'..'\u097F' }
+        return when {
+            telugu > 0 && telugu >= hindi -> "మీకు ఏ పేరుతో సంబోధించాలి?"
+            hindi > 0 -> "मैं आपको किस नाम से संबोधित करूँ?"
+            else -> "Thanks for reaching out! What name would you like me to use when addressing you?"
+        }
+    }
+
+    private fun nameThanksFor(message: String, name: String): String {
+        val telugu = message.count { it in '\u0C00'..'\u0C7F' }
+        val hindi = message.count { it in '\u0900'..'\u097F' }
+        return when {
+            telugu > 0 && telugu >= hindi -> "ధన్యవాదాలు, $name! మీకు ఎలా సహాయం చేయగలను?"
+            hindi > 0 -> "धन्यवाद, $name! मैं आपकी कैसे मदद कर सकता हूँ?"
+            else -> "Thank you, $name! How can I help you today?"
         }
     }
 
