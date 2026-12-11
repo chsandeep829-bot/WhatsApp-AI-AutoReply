@@ -21,7 +21,7 @@ class AutoReplyService : NotificationListenerService() {
     private val replyMutex = Mutex()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!AppPrefs.enabled(this) || sbn.packageName !in supported) return
+        if (!AppPrefs.enabled(this) || AppPrefs.emergencyPaused(this) || sbn.packageName !in supported) return
         val notification = sbn.notification ?: return
         if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
         val extras = notification.extras ?: return
@@ -162,7 +162,7 @@ class AutoReplyService : NotificationListenerService() {
                         }
                         currentName.isBlank() && !awaitingName -> {
                             AppPrefs.setAwaitingContactName(this@AutoReplyService, contactId, true)
-                            "Thank you for contacting Sandeep Developments! May I know your name so I can address you personally?"
+                            "Thanks for reaching out! What name would you like me to use when addressing you?"
                         }
                         currentName.isBlank() && awaitingName && looksLikeName && !isGreetingOnly -> {
                             val newName = (explicitName ?: message.trim()).replace(Regex("\\s+"), " ").take(50)
@@ -189,7 +189,7 @@ class AutoReplyService : NotificationListenerService() {
                             val result = AiReplyClient.generateWithKeyFallback(
                                 this@AutoReplyService, provider, keys,
                                 AiReplyClient.provider(provider).defaultModel,
-                                AppPrefs.instruction(this@AutoReplyService), contactContext, message
+                                (AppPrefs.instruction(this@AutoReplyService) + "\n\n" + AppPrefs.assistantContext(this@AutoReplyService)), contactContext, message
                             )
                             AppPrefs.setLastRace(this@AutoReplyService, "AI OK • key ${result.keyNumber} • ${result.model} • ${result.elapsedMs} ms")
                             result.text
