@@ -29,7 +29,7 @@ class AutoReplyService : NotificationListenerService() {
         val inputs = action.remoteInputs ?: return
 
         // Include notification key and message content; atomically prevent duplicate callbacks.
-        val fingerprint = "${sbn.packageName}|${sbn.key}|${sender.trim().lowercase()}|${message.trim().lowercase().replace(Regex("\\s+"), " ")}"
+        val fingerprint = "${sbn.packageName}|${sender.trim().lowercase()}|${message.trim().lowercase().replace(Regex("\\s+"), " ")}"
         if (!inFlight.add(fingerprint)) return
         if (!AppPrefs.mayReply(this, fingerprint)) { inFlight.remove(fingerprint); return }
 
