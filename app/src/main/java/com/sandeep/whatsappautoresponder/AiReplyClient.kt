@@ -96,18 +96,6 @@ object AiReplyClient {
     ): RaceResult = coroutineScope {
         val candidates = (models.ifEmpty { listOf(fallbackModel) }).distinct().take(11)
         val started = System.nanoTime()
-        val attempts = candidates.map { candidate ->
-            async(Dispatchers.IO) {
-                runCatching { generate(name, key, candidate, instruction, sender, incoming) }
-                    .map { it.trim() }
-                    .map { text -> if (text.isBlank()) throw IllegalStateException("Empty response") else text }
-                    .map { text -> RaceResult(text, candidate, (System.nanoTime() - started) / 1_000_000L) }
-            }
-        }
-        var lastError: Throwable? = null
-        for (attempt in attempts) {
-            // Await in launch order would delay a fast later model; use completion-order below instead.
-        }
         val completed = kotlinx.coroutines.channels.Channel<Result<RaceResult>>(candidates.size)
         val jobs = candidates.map { candidate ->
             async {
@@ -121,11 +109,14 @@ object AiReplyClient {
             }
         }
         var winner: RaceResult? = null
-        repeat(candidates.size) {
+        var remaining = candidates.size
+        var lastError: Throwable? = null
+        while (winner == null && remaining > 0) {
             val result = completed.receive()
-            result.onSuccess { if (winner == null) winner = it }.onFailure { lastError = it }
-            if (winner != null) return@repeat
+            remaining--
+            result.onSuccess { winner = it }.onFailure { lastError = it }
         }
+        // Cancel pending coroutines as soon as one model wins. sendReply is called once by the service.
         jobs.forEach { it.cancel() }
         completed.close()
         winner ?: throw IllegalStateException("No model returned a reply", lastError)
