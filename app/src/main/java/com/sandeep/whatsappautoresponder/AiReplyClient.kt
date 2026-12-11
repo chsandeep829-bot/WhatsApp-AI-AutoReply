@@ -17,7 +17,7 @@ object AiReplyClient {
 
     val providers = listOf(
         Provider("Gemini", "https://aistudio.google.com/app/apikey", "https://generativelanguage.googleapis.com/v1beta/models", "https://generativelanguage.googleapis.com/v1beta/models", "gemini-2.5-flash", true),
-        Provider("Groq", "https://console.groq.com/keys", "https://api.groq.com/openai/v1/models", "https://api.groq.com/openai/v1/chat/completions", "llama-3.3-70b-versatile"),
+        Provider("Groq", "https://console.groq.com/keys", "https://api.groq.com/openai/v1/models", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b"),
         Provider("OpenAI", "https://platform.openai.com/api-keys", "https://api.openai.com/v1/models", "https://api.openai.com/v1/chat/completions", "gpt-4o-mini"),
         Provider("OpenRouter", "https://openrouter.ai/settings/keys", "https://openrouter.ai/api/v1/models", "https://openrouter.ai/api/v1/chat/completions", "openai/gpt-4o-mini")
     )
@@ -84,7 +84,7 @@ object AiReplyClient {
             .put("messages", JSONArray()
                 .put(JSONObject().put("role", "system").put("content", "Return only a concise, safe WhatsApp reply."))
                 .put(JSONObject().put("role", "user").put("content", prompt)))
-            .put("temperature", 0.5).put("max_tokens", 180)
+            .put("temperature", 0.5).put("max_completion_tokens", 180)
         return JSONObject(request(p.chatUrl, "POST", key, body.toString()))
             .optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty().trim().take(700)
     }
@@ -119,6 +119,7 @@ object AiReplyClient {
     ): KeyResult = withContext(Dispatchers.IO) {
         val cleanKeys = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         if (cleanKeys.isEmpty()) throw IllegalStateException("Add at least one API key in AI settings")
+        val effectiveModel = if (name.equals("Groq", true) && (model == "llama-3.3-70b-versatile" || model == "llama-3.1-8b-instant")) "openai/gpt-oss-120b" else model
         val startIndex = AppPrefs.keyCursor(context, name).let { ((it % cleanKeys.size) + cleanKeys.size) % cleanKeys.size }
         val order = cleanKeys.indices.map { (startIndex + it) % cleanKeys.size }
             .filter { !AppPrefs.isKeyCoolingDown(context, name, cleanKeys[it]) }
@@ -127,10 +128,10 @@ object AiReplyClient {
         var lastError: Throwable? = null
         for (index in order) {
             try {
-                val answer = generate(name, cleanKeys[index], model, instruction, sender, incoming).trim()
+                val answer = generate(name, cleanKeys[index], effectiveModel, instruction, sender, incoming).trim()
                 if (answer.isBlank()) throw IllegalStateException("The AI provider returned an empty reply")
                 AppPrefs.setKeyCursor(context, name, index)
-                return@withContext KeyResult(answer.take(700), model, index + 1, (System.nanoTime() - started) / 1_000_000L)
+                return@withContext KeyResult(answer.take(700), effectiveModel, index + 1, (System.nanoTime() - started) / 1_000_000L)
             } catch (error: Throwable) {
                 lastError = error
                 if (!shouldRotate(error)) throw error
