@@ -73,9 +73,9 @@ private fun AutoReplyScreen() {
     var savedKeyCount by remember { mutableIntStateOf(AppPrefs.apiKeys(context, provider).size) }
     var models by remember { mutableStateOf(AppPrefs.modelPool(context)) }
     var loading by remember { mutableStateOf(false) }
+    var modelCheck by remember { mutableStateOf("Model availability not checked") }
     var showPermissionDialog by remember { mutableStateOf(false) }
     var providerMenu by remember { mutableStateOf(false) }
-    var cooldown by remember { mutableIntStateOf(AppPrefs.cooldown(context)) }
     var statusTick by remember { mutableIntStateOf(0) }
     val permissionGranted = remember(statusTick) {
         Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty().contains(context.packageName)
@@ -89,7 +89,6 @@ private fun AutoReplyScreen() {
         AppPrefs.setModel(context, model)
         AppPrefs.setModelPool(context, models)
         AppPrefs.setInstruction(context, instruction)
-        AppPrefs.setCooldown(context, cooldown)
     }
 
     if (showPermissionDialog) {
@@ -185,8 +184,6 @@ private fun AutoReplyScreen() {
                     SectionCard("QUICK REPLY") {
                         OutlinedTextField(value = reply, onValueChange = { reply = it }, label = { Text("Fallback auto-reply") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                         Text("Used only when AI is disabled or all saved keys fail.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        Text("Reply cooldown: $cooldown minutes", color = Color.White)
-                        Slider(value = cooldown.toFloat(), onValueChange = { cooldown = it.toInt() }, valueRange = 1f..240f)
                     }
                 }
                 item {
@@ -243,6 +240,29 @@ private fun AutoReplyScreen() {
                             Toast.makeText(context, "Saved API keys cleared", Toast.LENGTH_SHORT).show()
                         }) { Text("Remove saved keys", color = Color(0xFFFFB3A8)) }
                         Text("Fixed model for $provider: ${AiReplyClient.provider(provider).defaultModel}. Only this one model is used; no model list, parallel model tests, or model switching.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val key = AppPrefs.apiKeys(context, provider).firstOrNull()
+                                    if (key.isNullOrBlank()) {
+                                        modelCheck = "Add an API key before checking model availability."
+                                    } else {
+                                        loading = true
+                                        modelCheck = "Checking " + AiReplyClient.provider(provider).defaultModel + "..."
+                                        try {
+                                            val available = withContext(Dispatchers.IO) { AiReplyClient.fetchModels(provider, key) }
+                                            val required = AiReplyClient.provider(provider).defaultModel
+                                            modelCheck = if (available.contains(required)) "AVAILABLE: " + required + " is listed by " + provider + "." else "NOT AVAILABLE: " + required + " was not returned by " + provider + ". Check provider access or model ID."
+                                        } catch (e: Exception) {
+                                            modelCheck = "CHECK FAILED: " + e.message.orEmpty().take(160)
+                                        } finally { loading = false }
+                                    }
+                                }
+                            },
+                            enabled = !loading,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (loading) "CHECKING MODEL..." else "REFRESH AVAILABLE MODEL") }
+                        Text(modelCheck, color = if (modelCheck.startsWith("AVAILABLE")) Mint else Muted, style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(value = instruction, onValueChange = { instruction = it }, label = { Text("AI instructions") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                         Text("Failover order: saved key 1, then key 2, and so on. Quota/auth-failed keys are paused until the next day. Only one successful AI response is sent. Keys are encrypted with Android Keystore and are never displayed after saving.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         Text("Last successful key/model: ${AppPrefs.lastRace(context)}", color = Mint, style = MaterialTheme.typography.bodySmall)
