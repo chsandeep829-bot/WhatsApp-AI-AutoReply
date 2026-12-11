@@ -43,6 +43,24 @@ class MainActivity : ComponentActivity() {
 private fun parseProviderKeys(raw: String, provider: String): List<String> {
     val input = raw.trim()
     if (input.isBlank()) return emptyList()
+
+    // Accept environment-style input, e.g. GROQ_API_KEYS=key1,key2,key3.
+    // If both provider lines are pasted, save only the currently selected provider.
+    val expectedEnvName = if (provider.equals("Groq", true)) "GROQ_API_KEYS" else "GEMINI_API_KEYS"
+    val envLines = input.lines().filter { line ->
+        line.substringBefore("=", "").trim().endsWith("_API_KEYS", ignoreCase = true)
+    }
+    if (envLines.isNotEmpty()) {
+        val selectedLine = envLines.firstOrNull {
+            it.substringBefore("=", "").trim().equals(expectedEnvName, ignoreCase = true)
+        } ?: return emptyList()
+        return selectedLine.substringAfter("=", "")
+            .split(Regex("[,\\r\\n]+"))
+            .map { it.trim().trim('"').trim('\'') }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
     val parsed = try {
         val json = JSONObject(input)
         val keyName = provider.lowercase().replace(" ", "") + "Keys"
@@ -51,7 +69,10 @@ private fun parseProviderKeys(raw: String, provider: String): List<String> {
             array.optString(index).trim().takeIf { key -> key.isNotBlank() }
         } else emptyList()
     } catch (_: Exception) {
-        input.lines().map { it.trim().trim(',').trim('"') }.filter { it.isNotBlank() }
+        // Also accept comma-separated or one-key-per-line input.
+        input.split(Regex("[,\\r\\n]+"))
+            .map { it.trim().trim('"').trim('\'') }
+            .filter { it.isNotBlank() }
     }
     return parsed.distinct()
 }
