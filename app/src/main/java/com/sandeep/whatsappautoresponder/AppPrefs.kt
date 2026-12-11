@@ -87,15 +87,22 @@ object AppPrefs {
         prefs(c).edit().putLong("key_block_" + provider + "_" + id, nextDay).apply()
     }
 
+    // Keep a short-lived global record of replies sent by this app. WhatsApp may
+    // label the outgoing notification with the account name rather than the contact,
+    // so a sender-keyed record is not reliable for identifying our own reply.
     fun rememberSentReply(c: Context, sender: String, text: String) {
-        val id = sender.trim().lowercase().hashCode().toString()
-        prefs(c).edit().putString("last_sent_reply_" + id, text.trim().lowercase()).apply()
+        prefs(c).edit()
+            .putString("recent_sent_reply", text.trim().lowercase().replace(Regex("\\s+"), " "))
+            .putLong("recent_sent_reply_at", System.currentTimeMillis())
+            .apply()
     }
     fun isOwnReplyNotification(c: Context, sender: String, message: String): Boolean {
-        val id = sender.trim().lowercase().hashCode().toString()
-        val last = prefs(c).getString("last_sent_reply_" + id, null)?.trim().orEmpty()
-        val incoming = message.trim().lowercase()
-        return last.isNotBlank() && (incoming == last || incoming.contains(last))
+        val p = prefs(c)
+        val sentAt = p.getLong("recent_sent_reply_at", 0L)
+        if (sentAt <= 0L || System.currentTimeMillis() - sentAt > 120_000L) return false
+        val last = p.getString("recent_sent_reply", null)?.trim().orEmpty()
+        val incoming = message.trim().lowercase().replace(Regex("\\s+"), " ")
+        return last.isNotBlank() && incoming == last
     }
 
     // Prevent repeated notification callbacks from starting a second AI request.
