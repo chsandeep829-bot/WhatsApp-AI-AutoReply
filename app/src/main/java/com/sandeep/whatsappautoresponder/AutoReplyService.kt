@@ -10,10 +10,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentHashMap
 
 class AutoReplyService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val supported = setOf("com.whatsapp", "com.whatsapp.w4b")
+    private val inFlight = ConcurrentHashMap.newKeySet<String>()
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -26,36 +28,37 @@ class AutoReplyService : NotificationListenerService() {
         val action = sbn.notification.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true && a.actionIntent != null } ?: return
         val inputs = action.remoteInputs ?: return
 
-        // Use normalized sender + message content so repeated callbacks for one message are claimed once.
-        val fingerprint = "${sbn.packageName}|${sender.trim().lowercase()}|${message.trim().lowercase().replace(Regex("\\s+"), " ")}"
-        if (!AppPrefs.mayReply(this, fingerprint)) {
-            Log.d("AutoReplyService", "Duplicate/cooldown message ignored")
-            return
-        }
+        // Include notification key and message content; atomically prevent duplicate callbacks.
+        val fingerprint = "${sbn.packageName}|${sbn.key}|${sender.trim().lowercase()}|${message.trim().lowercase().replace(Regex("\\s+"), " ")}"
+        if (!inFlight.add(fingerprint)) return
+        if (!AppPrefs.mayReply(this, fingerprint)) { inFlight.remove(fingerprint); return }
 
         scope.launch {
-            val text = try {
-                if (AppPrefs.aiEnabled(this@AutoReplyService) && AppPrefs.apiKeys(this@AutoReplyService, AppPrefs.provider(this@AutoReplyService)).isNotEmpty()) {
-                    val result = AiReplyClient.generateWithKeyFallback(
-                        this@AutoReplyService,
-                        AppPrefs.provider(this@AutoReplyService),
-                        AppPrefs.apiKeys(this@AutoReplyService, AppPrefs.provider(this@AutoReplyService)),
-                        AppPrefs.model(this@AutoReplyService),
-                        AppPrefs.instruction(this@AutoReplyService),
-                        sender, message
-                    )
-                    AppPrefs.setLastRace(this@AutoReplyService, "Key ${result.keyNumber} • ${result.model} • ${result.elapsedMs} ms")
-                    Log.i("AutoReplyService", "Reply generated using saved key #${result.keyNumber}")
+            try {
+                val aiOn = AppPrefs.aiEnabled(this@AutoReplyService)
+                val provider = AppPrefs.provider(this@AutoReplyService)
+                val keys = AppPrefs.apiKeys(this@AutoReplyService, provider)
+                val text = if (aiOn) {
+                    if (keys.isEmpty()) {
+                        AppPrefs.setLastRace(this@AutoReplyService, "AI error: no saved API keys for $provider")
+                        Log.e("AutoReplyService", "AI enabled but no saved keys; no fallback sent")
+                        return@launch
+                    }
+                    val result = AiReplyClient.generateWithKeyFallback(this@AutoReplyService, provider, keys, AppPrefs.model(this@AutoReplyService), AppPrefs.instruction(this@AutoReplyService), sender, message)
+                    AppPrefs.setLastRace(this@AutoReplyService, "AI OK • key ${result.keyNumber} • ${result.model} • ${result.elapsedMs} ms")
                     result.text
-                } else AppPrefs.reply(this@AutoReplyService)
+                } else {
+                    AppPrefs.setLastRace(this@AutoReplyService, "AI disabled • fallback reply used")
+                    AppPrefs.reply(this@AutoReplyService)
+                }
+                if (text.isNotBlank()) sendReply(action.actionIntent, inputs, text)
             } catch (e: Exception) {
-                Log.w("AutoReplyService", "AI unavailable; using fallback reply", e)
-                AppPrefs.reply(this@AutoReplyService)
+                Log.e("AutoReplyService", "AI generation failed; no generic fallback sent", e)
+                AppPrefs.setLastRace(this@AutoReplyService, "AI error: ${e.message.orEmpty().take(100)}")
+            } finally {
+                inFlight.remove(fingerprint)
             }
-            if (text.isNotBlank()) sendReply(action.actionIntent, inputs, text)
         }
-    }
-
     private fun sendReply(pendingIntent: android.app.PendingIntent, inputs: Array<RemoteInput>, text: String) {
         try {
             val fillIn = Intent()
