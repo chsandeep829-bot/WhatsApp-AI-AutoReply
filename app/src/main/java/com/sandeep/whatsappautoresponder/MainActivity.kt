@@ -134,7 +134,7 @@ private fun AutoReplyScreen() {
             ModalDrawerSheet(drawerContainerColor = Panel) {
                 Text("SANDEEP LABS", color = Mint, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
                 HorizontalDivider(color = Color(0xFF284238))
-                val destinations = listOf("Dashboard" to 0, "Automation" to 1, "Quick reply" to 2, "Universal profile" to 3, "AI & API keys" to 4, "Save settings" to 5, "About" to 6)
+                val destinations = listOf("Dashboard" to 0, "Automation" to 1, "User requests & chats" to 2, "Quick reply" to 3, "Universal profile" to 4, "AI & API keys" to 5, "Save settings" to 6, "About" to 7)
                 destinations.forEach { (label, index) ->
                     NavigationDrawerItem(
                         label = { Text(label) },
@@ -203,6 +203,9 @@ private fun AutoReplyScreen() {
                         }
                         Text("Supported: WhatsApp and WhatsApp Business", color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
+                }
+                item {
+                    ConversationDashboard()
                 }
                 item {
                     SectionCard("QUICK REPLY") {
@@ -354,6 +357,145 @@ private fun AutoReplyScreen() {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun ConversationDashboard() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(ConversationStore.isEnabled(context)) }
+    var search by remember { mutableStateOf("") }
+    var refresh by remember { mutableIntStateOf(0) }
+    var selected by remember { mutableStateOf<ConversationSummary?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    val contacts = remember(refresh, enabled) { ConversationStore.contacts(context) }
+    val selectedMessages = remember(selected?.contactId, refresh) {
+        selected?.let { ConversationStore.messages(context, it.contactId) }.orEmpty()
+    }
+    val filtered = contacts.filter {
+        search.isBlank() ||
+            it.contactName.contains(search, ignoreCase = true) ||
+            it.lastMessage.contains(search, ignoreCase = true)
+    }
+
+    SectionCard("USER REQUESTS & CONVERSATIONS") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Save customer chats", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Opt-in recording for incoming messages and AI replies", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = {
+                    enabled = it
+                    ConversationStore.setEnabled(context, it)
+                    refresh++
+                }
+            )
+        }
+        Text(
+            "Records stay encrypted on this device. Nothing is uploaded. Admin password and admin command messages are excluded. History is automatically limited to 30 days and 1,000 messages.",
+            color = Muted,
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (enabled) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${contacts.size} contacts • ${contacts.sumOf { it.messageCount }} incoming requests", color = Mint, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = { refresh++ }) { Text("Refresh") }
+            }
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                label = { Text("Search contacts or requests") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            if (filtered.isEmpty()) {
+                Text("No saved conversations yet. New chats will appear here after recording is enabled.", color = Muted)
+            } else {
+                filtered.forEach { contact ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().clickable { selected = contact },
+                        color = Color(0xFF17352A),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(contact.contactName, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                Text("${contact.messageCount} requests", color = Mint, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text(contact.lastMessage, color = Muted, maxLines = 2, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                java.text.DateFormat.getDateTimeInstance().format(java.util.Date(contact.lastTimestamp)),
+                                color = Muted,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
+            TextButton(onClick = { confirmClear = true }) {
+                Text("Delete all saved conversations", color = Color(0xFFFFB3A8))
+            }
+        } else {
+            Text("Recording is off. Turn it on to save each contact's incoming requests and the reply sent by the AI.", color = Muted)
+        }
+    }
+
+    if (selected != null) {
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(selected?.contactName ?: "Conversation") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (selectedMessages.isEmpty()) {
+                        Text("No saved messages for this contact.", color = Muted)
+                    } else {
+                        selectedMessages.takeLast(30).forEach { message ->
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    "CUSTOMER REQUEST • " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(message.timestamp)),
+                                    color = Mint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(message.incoming, color = Color.White)
+                                if (message.reply.isNotBlank()) {
+                                    Text("AI REPLY", color = Mint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                    Text(message.reply, color = Muted)
+                                } else {
+                                    Text(message.status, color = Muted, style = MaterialTheme.typography.labelSmall)
+                                }
+                                HorizontalDivider(color = Color(0xFF284238))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Close") } }
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Delete saved conversations?") },
+            text = { Text("This permanently deletes all locally saved customer requests and AI replies from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    ConversationStore.clearAll(context)
+                    confirmClear = false
+                    selected = null
+                    refresh++
+                }) { Text("Delete", color = Color(0xFFFFB3A8)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } }
+        )
     }
 }
 
