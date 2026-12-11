@@ -42,23 +42,41 @@ object AppPrefs {
             .setRandomizedEncryptionRequired(true).build())
         return gen.generateKey()
     }
-    fun saveApiKey(c: Context, value: String) {
-        if (value.isBlank()) { prefs(c).edit().remove("api_iv").remove("api_cipher").apply(); return }
+    // All provider keys are encrypted together with Android Keystore AES-GCM.
+    fun saveApiKeys(c: Context, values: List<String>) {
+        val clean = values.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val plain = clean.joinToString("\\n")
+        if (plain.isBlank()) { prefs(c).edit().remove("api_iv").remove("api_cipher").apply(); return }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         prefs(c).edit().putString("api_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .putString("api_cipher", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
     }
-    fun apiKey(c: Context): String = try {
+    fun apiKeys(c: Context): List<String> = try {
         val p = prefs(c)
         val iv = Base64.decode(p.getString("api_iv", null), Base64.NO_WRAP)
         val data = Base64.decode(p.getString("api_cipher", null), Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
-        String(cipher.doFinal(data), Charsets.UTF_8)
-    } catch (_: Exception) { "" }
+        String(cipher.doFinal(data), Charsets.UTF_8).split("\\n").map { it.trim() }.filter { it.isNotBlank() }
+    } catch (_: Exception) { emptyList() }
 
+    // Backward compatibility for installs that saved one key in the earlier version.
+    fun saveApiKey(c: Context, value: String) = saveApiKeys(c, listOf(value))
+    fun apiKey(c: Context): String = apiKeys(c).firstOrNull().orEmpty()
+    fun keyCursor(c: Context, provider: String): Int = prefs(c).getInt("key_cursor_$provider", 0)
+    fun setKeyCursor(c: Context, provider: String, index: Int) { prefs(c).edit().putInt("key_cursor_$provider", index).apply() }
+    fun isKeyCoolingDown(c: Context, provider: String, key: String): Boolean {
+        val id = key.hashCode().toString()
+        val until = prefs(c).getLong("key_block_$provider_$id", 0L)
+        return System.currentTimeMillis() < until
+    }
+    fun blockKeyForDay(c: Context, provider: String, key: String) {
+        val id = key.hashCode().toString()
+        val nextDay = (System.currentTimeMillis() / 86_400_000L + 1L) * 86_400_000L
+        prefs(c).edit().putLong("key_block_$provider_$id", nextDay).apply()
+    }
     @Synchronized fun mayReply(c: Context, fingerprint: String): Boolean {
         val p = prefs(c)
         val now = System.currentTimeMillis()
