@@ -242,25 +242,7 @@ private fun AutoReplyScreen() {
                             apiKeyInput = ""
                             Toast.makeText(context, "Saved API keys cleared", Toast.LENGTH_SHORT).show()
                         }) { Text("Remove saved keys", color = Color(0xFFFFB3A8)) }
-                        TextButton(onClick = {
-                            val firstKey = AppPrefs.apiKeys(context, provider).firstOrNull { key -> !AppPrefs.isKeyCoolingDown(context, provider, key) }
-                            if (firstKey == null) Toast.makeText(context, "Save an API key first", Toast.LENGTH_SHORT).show()
-                            else {
-                                loading = true
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) { runCatching { AiReplyClient.fetchModels(provider, firstKey) } }
-                                    loading = false
-                                    result.onSuccess { list ->
-                                        models = list.take(100)
-                                        AppPrefs.setModelPool(context, models)
-                                        if (model !in models && models.isNotEmpty()) model = models.first()
-                                        Toast.makeText(context, "Loaded ${models.size} available models", Toast.LENGTH_SHORT).show()
-                                    }.onFailure { Toast.makeText(context, it.message ?: "Could not load models", Toast.LENGTH_LONG).show() }
-                                }
-                            }
-                        }, enabled = !loading) { Text(if (loading) "Loading models…" else "Refresh available models") }
-                        OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("One model used per message") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                        if (models.isNotEmpty()) Text("Available: ${models.take(8).joinToString(", ")}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text("Fixed model for $provider: ${AiReplyClient.provider(provider).defaultModel}. Only this one model is used; no model list, parallel model tests, or model switching.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         OutlinedTextField(value = instruction, onValueChange = { instruction = it }, label = { Text("AI instructions") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                         Text("Failover order: saved key 1, then key 2, and so on. Quota/auth-failed keys are paused until the next day. Only one successful AI response is sent. Keys are encrypted with Android Keystore and are never displayed after saving.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         Text("Last successful key/model: ${AppPrefs.lastRace(context)}", color = Mint, style = MaterialTheme.typography.bodySmall)
