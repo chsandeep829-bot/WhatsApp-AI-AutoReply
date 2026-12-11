@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.RemoteInput
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -33,7 +34,16 @@ class AutoReplyService : NotificationListenerService() {
             ?.mapNotNull { bundle ->
                 val text = bundle.getCharSequence("text")?.toString()?.trim().orEmpty()
                 val time = bundle.getLong("time", 0L)
-                if (text.isBlank()) null else Triple(text, time, bundle.getCharSequence("sender")?.toString().orEmpty())
+                if (text.isBlank()) null else {
+                    val senderPerson = if (Build.VERSION.SDK_INT >= 28) {
+                        @Suppress("DEPRECATION")
+                        bundle.getParcelable("sender_person") as? android.app.Person
+                    } else null
+                    val personName = senderPerson?.name?.toString().orEmpty()
+                    val senderName = bundle.getCharSequence("sender")?.toString().orEmpty().ifBlank { personName }
+                    val senderUri = senderPerson?.uri?.toString().orEmpty()
+                    Triple(text, time, senderName to senderUri)
+                }
             }
             ?.maxByOrNull { it.second }
 
@@ -41,7 +51,17 @@ class AutoReplyService : NotificationListenerService() {
             ?: (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
                 ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()).orEmpty().trim()
         if (message.isBlank()) return
-        val sender = latest?.third?.takeIf { it.isNotBlank() } ?: title
+        val sender = latest?.third?.first?.takeIf { it.isNotBlank() } ?: title
+        // Use only sender metadata explicitly exposed by WhatsApp in the notification.
+        // A tel: URI can provide a number; opaque identifiers are passed as metadata, not guessed.
+        val senderIdentifier = latest?.third?.second.orEmpty().take(200)
+        val contactContext = buildString {
+            if (sender.isNotBlank()) append("Display name: ").append(sender)
+            if (senderIdentifier.isNotBlank()) {
+                if (isNotEmpty()) append("; ")
+                append("WhatsApp-provided contact identifier: ").append(senderIdentifier)
+            }
+        }
         // MessagingStyle exposes the account's own display name. Never auto-reply
         // when the newest message was authored by this WhatsApp account.
         val selfDisplayName = extras.getCharSequence("android.selfDisplayName")?.toString()?.trim().orEmpty()
@@ -98,7 +118,7 @@ class AutoReplyService : NotificationListenerService() {
                         val result = AiReplyClient.generateWithKeyFallback(
                             this@AutoReplyService, provider, keys,
                             AiReplyClient.provider(provider).defaultModel,
-                            AppPrefs.instruction(this@AutoReplyService), sender, message
+                            AppPrefs.instruction(this@AutoReplyService), contactContext, message
                         )
                         AppPrefs.setLastRace(this@AutoReplyService, "AI OK • key ${result.keyNumber} • ${result.model} • ${result.elapsedMs} ms")
                         result.text
