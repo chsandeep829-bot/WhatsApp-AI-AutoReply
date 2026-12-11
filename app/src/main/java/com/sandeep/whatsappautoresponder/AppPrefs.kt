@@ -98,24 +98,42 @@ object AppPrefs {
         return last.isNotBlank() && (incoming == last || incoming.contains(last))
     }
 
-    // Persistent identity-based protection for repeated notification callbacks.
-    @Synchronized fun claimNotification(c: Context, fingerprint: String, eventTime: Long): Boolean {
+    // Prevent repeated notification callbacks from starting a second AI request.
+    // Stable MessagingStyle timestamps are remembered for 7 days. When WhatsApp
+    // omits that timestamp, use an 8-second sender+message window because postTime
+    // changes on notification reposts.
+    @Synchronized fun claimNotification(
+        c: Context,
+        fingerprint: String,
+        eventTime: Long,
+        hasStableMessageTime: Boolean
+    ): Boolean {
         val p = prefs(c)
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(fingerprint.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        val key = "processed_message_$digest"
-        if (p.contains(key)) return false
         val now = System.currentTimeMillis()
-        val edit = p.edit().putLong(key, now)
-        val processed = p.all.entries
-            .filter { it.key.startsWith("processed_message_") }
-            .mapNotNull { entry -> (entry.value as? Long)?.let { entry.key to it } }
-        processed.filter { now - it.second > 7L * 24L * 60L * 60L * 1000L }
-            .forEach { edit.remove(it.first) }
-        if (processed.size >= 5000) {
-            processed.sortedBy { it.second }.take(processed.size - 4999)
+        val key = if (hasStableMessageTime) "processed_message_$digest" else "recent_message_$digest"
+        val previous = p.getLong(key, 0L)
+        if (hasStableMessageTime && previous > 0L) return false
+        if (!hasStableMessageTime && previous > 0L && now - previous < 8_000L) return false
+
+        val edit = p.edit().putLong(key, if (hasStableMessageTime) eventTime else now)
+        if (hasStableMessageTime) {
+            val processed = p.all.entries
+                .filter { it.key.startsWith("processed_message_") }
+                .mapNotNull { entry -> (entry.value as? Long)?.let { entry.key to it } }
+            processed.filter { now - it.second > 7L * 24L * 60L * 60L * 1000L }
                 .forEach { edit.remove(it.first) }
+            if (processed.size >= 5000) {
+                processed.sortedBy { it.second }.take(processed.size - 4999)
+                    .forEach { edit.remove(it.first) }
+            }
+        } else {
+            val recent = p.all.entries
+                .filter { it.key.startsWith("recent_message_") }
+                .mapNotNull { entry -> (entry.value as? Long)?.let { entry.key to it } }
+            recent.filter { now - it.second > 60_000L }.forEach { edit.remove(it.first) }
         }
         return edit.commit()
     }
