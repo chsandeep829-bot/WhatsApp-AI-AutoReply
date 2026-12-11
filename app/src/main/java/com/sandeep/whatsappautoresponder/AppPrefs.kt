@@ -48,7 +48,12 @@ object AppPrefs {
         val plain = clean.joinToString("\n")
         val ivName = "api_iv_" + provider
         val cipherName = "api_cipher_" + provider
-        if (plain.isBlank()) {\n            val edit = prefs(c).edit().remove(ivName).remove(cipherName)\n            if (provider == provider(c)) edit.remove("api_iv").remove("api_cipher")\n            edit.apply()\n            return\n        }
+        if (plain.isBlank()) {
+            val edit = prefs(c).edit().remove(ivName).remove(cipherName)
+            if (provider == provider(c)) edit.remove("api_iv").remove("api_cipher")
+            edit.apply()
+            return
+        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
