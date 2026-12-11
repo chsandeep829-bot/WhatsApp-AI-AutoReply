@@ -13,7 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 object AppPrefs {
     private const val PREFS = "auto_reply_settings"
     private const val KEY_ALIAS = "whatsapp_ai_autoreply_key"
-    private const val DUPLICATE_WINDOW_MS = 120_000L
+    private const val DUPLICATE_WINDOW_MS = 5_000L
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("enabled", false)
     fun setEnabled(c: Context, v: Boolean) { prefs(c).edit().putBoolean("enabled", v).apply() }
@@ -31,8 +31,6 @@ object AppPrefs {
     fun setLastRace(c: Context, value: String) { prefs(c).edit().putString("last_race", value).apply() }
     fun instruction(c: Context) = prefs(c).getString("instruction", "Write a short, friendly reply. Do not claim to be the account owner.") ?: ""
     fun setInstruction(c: Context, v: String) { prefs(c).edit().putString("instruction", v).apply() }
-    fun cooldown(c: Context) = prefs(c).getInt("cooldown", 60)
-    fun setCooldown(c: Context, v: Int) { prefs(c).edit().putInt("cooldown", v).apply() }
 
     private fun secretKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
