@@ -211,6 +211,9 @@ private fun AutoReplyScreen() {
                     }
                 }
                 item {
+                    UniversalAssistantSettings()
+                }
+                item {
                     SectionCard("AI & API KEY VAULT") {
                         Text("ADMIN MODE • WHATSAPP COMMAND ACCESS", color = Mint, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                         OutlinedTextField(
