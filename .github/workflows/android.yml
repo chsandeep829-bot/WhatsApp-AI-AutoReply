@@ -1,4 +1,4 @@
-name: Build Android APK v1.2
+name: Build Signed Release APK v1.2
 on:
   push:
     branches: [ "main" ]
@@ -6,7 +6,8 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  build-release:
+    name: Build signed release APK only
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,8 +27,9 @@ jobs:
             exit 1
           fi
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/whatsapp-release.jks"
+          test -s "$GITHUB_WORKSPACE/whatsapp-release.jks"
           chmod 600 "$GITHUB_WORKSPACE/whatsapp-release.jks"
-      - name: Build debug and signed release APKs
+      - name: Build signed release APK only
         env:
           RELEASE_STORE_FILE: ${{ github.workspace }}/whatsapp-release.jks
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
@@ -37,13 +39,7 @@ jobs:
           test -n "$RELEASE_STORE_PASSWORD" || { echo "Missing RELEASE_STORE_PASSWORD"; exit 1; }
           test -n "$RELEASE_KEY_ALIAS" || { echo "Missing RELEASE_KEY_ALIAS"; exit 1; }
           test -n "$RELEASE_KEY_PASSWORD" || { echo "Missing RELEASE_KEY_PASSWORD"; exit 1; }
-          gradle --no-daemon assembleDebug assembleRelease
-      - uses: actions/upload-artifact@v4
-        with:
-          name: WhatsApp-AI-AutoReply-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          gradle --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: WhatsApp-AI-AutoReply-release-signed
