@@ -37,7 +37,7 @@ class AutoReplyService : NotificationListenerService() {
                     val result = AiReplyClient.generateWithKeyFallback(
                         this@AutoReplyService,
                         AppPrefs.provider(this@AutoReplyService),
-                        AppPrefs.apiKeys(this@AutoReplyService),
+                        AppPrefs.apiKeys(this@AutoReplyService, AppPrefs.provider(this@AutoReplyService)),
                         AppPrefs.model(this@AutoReplyService),
                         AppPrefs.instruction(this@AutoReplyService),
                         sender, message
