@@ -9,11 +9,11 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import java.security.MessageDigest
 
 object AppPrefs {
     private const val PREFS = "auto_reply_settings"
     private const val KEY_ALIAS = "whatsapp_ai_autoreply_key"
-    private const val DUPLICATE_WINDOW_MS = 5_000L
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     fun enabled(c: Context) = prefs(c).getBoolean("enabled", false)
     fun setEnabled(c: Context, v: Boolean) { prefs(c).edit().putBoolean("enabled", v).apply() }
@@ -98,14 +98,25 @@ object AppPrefs {
         return last.isNotBlank() && (incoming == last || incoming.contains(last))
     }
 
-    @Synchronized fun mayReply(c: Context, fingerprint: String): Boolean {
+    // Persistent identity-based protection for repeated notification callbacks.
+    @Synchronized fun claimNotification(c: Context, fingerprint: String, eventTime: Long): Boolean {
         val p = prefs(c)
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(fingerprint.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val key = "processed_message_$digest"
+        if (p.contains(key)) return false
         val now = System.currentTimeMillis()
-        val id = fingerprint.trim().lowercase().replace(Regex("\\s+"), " ").hashCode().toString()
-        val last = p.getLong("last_$id", 0L)
-        if (now - last < DUPLICATE_WINDOW_MS) return false
-        // Commit synchronously so rapid duplicate notification callbacks cannot both pass.
-        if (!p.edit().putLong("last_$id", now).commit()) return false
-        return true
+        val edit = p.edit().putLong(key, now)
+        val processed = p.all.entries
+            .filter { it.key.startsWith("processed_message_") }
+            .mapNotNull { entry -> (entry.value as? Long)?.let { entry.key to it } }
+        processed.filter { now - it.second > 7L * 24L * 60L * 60L * 1000L }
+            .forEach { edit.remove(it.first) }
+        if (processed.size >= 5000) {
+            processed.sortedBy { it.second }.take(processed.size - 4999)
+                .forEach { edit.remove(it.first) }
+        }
+        return edit.commit()
     }
 }
