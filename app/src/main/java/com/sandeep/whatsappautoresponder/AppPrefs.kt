@@ -1,0 +1,65 @@
+package com.sandeep.whatsappautoresponder
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+object AppPrefs {
+    private const val PREFS = "auto_reply_settings"
+    private const val KEY_ALIAS = "whatsapp_ai_autoreply_key"
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun enabled(c: Context) = prefs(c).getBoolean("enabled", false)
+    fun setEnabled(c: Context, v: Boolean) { prefs(c).edit().putBoolean("enabled", v).apply() }
+    fun aiEnabled(c: Context) = prefs(c).getBoolean("ai_enabled", false)
+    fun setAiEnabled(c: Context, v: Boolean) { prefs(c).edit().putBoolean("ai_enabled", v).apply() }
+    fun reply(c: Context) = prefs(c).getString("reply", "Thanks for your message! I'll get back to you soon.") ?: ""
+    fun setReply(c: Context, v: String) { prefs(c).edit().putString("reply", v).apply() }
+    fun provider(c: Context) = prefs(c).getString("provider", "Gemini") ?: "Gemini"
+    fun setProvider(c: Context, v: String) { prefs(c).edit().putString("provider", v).apply() }
+    fun model(c: Context) = prefs(c).getString("model", "gemini-2.5-flash") ?: ""
+    fun setModel(c: Context, v: String) { prefs(c).edit().putString("model", v).apply() }
+    fun instruction(c: Context) = prefs(c).getString("instruction", "Write a short, friendly reply. Do not claim to be the account owner.") ?: ""
+    fun setInstruction(c: Context, v: String) { prefs(c).edit().putString("instruction", v).apply() }
+    fun cooldown(c: Context) = prefs(c).getInt("cooldown", 60)
+    fun setCooldown(c: Context, v: Int) { prefs(c).edit().putInt("cooldown", v).apply() }
+
+    private fun secretKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return gen.generateKey()
+    }
+    fun saveApiKey(c: Context, value: String) {
+        if (value.isBlank()) { prefs(c).edit().remove("api_iv").remove("api_cipher").apply(); return }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        prefs(c).edit().putString("api_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("api_cipher", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+    }
+    fun apiKey(c: Context): String = try {
+        val p = prefs(c)
+        val iv = Base64.decode(p.getString("api_iv", null), Base64.NO_WRAP)
+        val data = Base64.decode(p.getString("api_cipher", null), Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+        String(cipher.doFinal(data), Charsets.UTF_8)
+    } catch (_: Exception) { "" }
+    @Synchronized fun mayReply(c: Context, fingerprint: String): Boolean {
+        val p = prefs(c); val now = System.currentTimeMillis()
+        val id = fingerprint.hashCode().toString()
+        val last = p.getLong("last_$id", 0L)
+        if (now - last < cooldown(c) * 60_000L) return false
+        p.edit().putLong("last_$id", now).apply()
+        return true
+    }
+}
