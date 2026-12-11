@@ -33,17 +33,17 @@ class AutoReplyService : NotificationListenerService() {
 
         scope.launch {
             val text = try {
-                if (AppPrefs.aiEnabled(this@AutoReplyService) && AppPrefs.apiKey(this@AutoReplyService).isNotBlank()) {
-                    val result = AiReplyClient.generateFastest(
+                if (AppPrefs.aiEnabled(this@AutoReplyService) && AppPrefs.apiKeys(this@AutoReplyService).isNotEmpty()) {
+                    val result = AiReplyClient.generateWithKeyFallback(
+                        this@AutoReplyService,
                         AppPrefs.provider(this@AutoReplyService),
-                        AppPrefs.apiKey(this@AutoReplyService),
-                        AppPrefs.modelPool(this@AutoReplyService),
+                        AppPrefs.apiKeys(this@AutoReplyService),
                         AppPrefs.model(this@AutoReplyService),
                         AppPrefs.instruction(this@AutoReplyService),
                         sender, message
                     )
-                    AppPrefs.setLastRace(this@AutoReplyService, "${result.model} • ${result.elapsedMs} ms")
-                    Log.i("AutoReplyService", "Fastest model: ${result.model} in ${result.elapsedMs} ms")
+                    AppPrefs.setLastRace(this@AutoReplyService, "Key ${result.keyNumber} • ${result.model} • ${result.elapsedMs} ms")
+                    Log.i("AutoReplyService", "Reply generated using saved key #${result.keyNumber}")
                     result.text
                 } else AppPrefs.reply(this@AutoReplyService)
             } catch (e: Exception) {
