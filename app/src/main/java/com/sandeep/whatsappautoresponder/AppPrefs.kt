@@ -43,17 +43,17 @@ object AppPrefs {
         return gen.generateKey()
     }
     // All provider keys are encrypted together with Android Keystore AES-GCM.
-    fun saveApiKeys(c: Context, values: List<String>) {
+    fun saveApiKeys(c: Context, provider: String, values: List<String>) {
         val clean = values.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         val plain = clean.joinToString("\\n")
-        if (plain.isBlank()) { prefs(c).edit().remove("api_iv").remove("api_cipher").apply(); return }
+        val ivName = "api_iv_$provider"\n        val cipherName = "api_cipher_$provider"\n        if (plain.isBlank()) { prefs(c).edit().remove(ivName).remove(cipherName).apply(); return }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         prefs(c).edit().putString("api_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .putString("api_cipher", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
     }
-    fun apiKeys(c: Context): List<String> = try {
+    fun apiKeys(c: Context, provider: String): List<String> = try {
         val p = prefs(c)
         val iv = Base64.decode(p.getString("api_iv", null), Base64.NO_WRAP)
         val data = Base64.decode(p.getString("api_cipher", null), Base64.NO_WRAP)
@@ -69,7 +69,7 @@ object AppPrefs {
     fun setKeyCursor(c: Context, provider: String, index: Int) { prefs(c).edit().putInt("key_cursor_$provider", index).apply() }
     fun isKeyCoolingDown(c: Context, provider: String, key: String): Boolean {
         val id = key.hashCode().toString()
-        val until = prefs(c).getLong("key_block_$provider_$id", 0L)
+        val until = prefs(c).getLong("key_block_${provider}_$id", 0L)
         return System.currentTimeMillis() < until
     }
     fun blockKeyForDay(c: Context, provider: String, key: String) {
