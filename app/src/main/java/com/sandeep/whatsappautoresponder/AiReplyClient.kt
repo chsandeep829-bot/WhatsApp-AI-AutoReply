@@ -18,7 +18,8 @@ object AiReplyClient {
     // One fixed production model per supported provider; no model racing or model pool.
     val providers = listOf(
         Provider("Gemini", "https://aistudio.google.com/app/apikey", "https://generativelanguage.googleapis.com/v1beta/models", "https://generativelanguage.googleapis.com/v1beta/models", "gemini-3.5-flash", true),
-        Provider("Groq", "https://console.groq.com/keys", "https://api.groq.com/openai/v1/models", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b")
+        Provider("Groq", "https://console.groq.com/keys", "https://api.groq.com/openai/v1/models", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b"),
+        Provider("Sandeep AI Gateway", "https://sandeep-ai-gateway.fancy-sunset-3893.workers.dev/", "https://sandeep-ai-gateway.fancy-sunset-3893.workers.dev/v1/models", "https://sandeep-ai-gateway.fancy-sunset-3893.workers.dev/v1/chat/completions", "auto")
     )
     fun provider(name: String) = providers.firstOrNull { it.name == name } ?: providers.first()
 
@@ -41,6 +42,7 @@ object AiReplyClient {
 
     fun fetchModels(name: String, key: String): List<String> {
         val p = provider(name)
+        if (name == "Sandeep AI Gateway") return listOf("auto")
         val raw = if (p.gemini) {
             val c = URL("${p.modelsUrl}?key=${URLEncoder.encode(key, "UTF-8")}").openConnection() as HttpURLConnection
             try {
@@ -84,7 +86,9 @@ object AiReplyClient {
             .put("messages", JSONArray()
                 .put(JSONObject().put("role", "system").put("content", "Return only a concise, safe WhatsApp reply."))
                 .put(JSONObject().put("role", "user").put("content", prompt)))
-            .put("temperature", 0.5).put("max_completion_tokens", 512)
+            .put("temperature", 0.5)
+        if (name == "Sandeep AI Gateway") body.put("max_tokens", 512)
+        else body.put("max_completion_tokens", 512)
         return JSONObject(request(p.chatUrl, "POST", key, body.toString()))
             .optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty().trim().take(2000)
     }
