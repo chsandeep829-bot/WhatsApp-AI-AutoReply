@@ -49,17 +49,20 @@ class AutoReplyService : NotificationListenerService() {
         } ?: return
         val inputs = action.remoteInputs ?: return
 
-        val messageTime = latest?.second?.takeIf { it > 0L }
-            ?: notification.`when`.takeIf { it > 0L }
-            ?: sbn.postTime
+        val originalMessageTime = latest?.second?.takeIf { it > 0L }
+        val messageTime = originalMessageTime ?: notification.`when`.takeIf { it > 0L } ?: sbn.postTime
         val normalizedMessage = message.lowercase().replace(Regex("\\s+"), " ").trim()
-        // Do not include sbn.key: WhatsApp may recreate the notification key while
-        // reposting the same underlying message. The message timestamp + sender + text
-        // form the stable identity across those notification updates.
-        val fingerprint = "${sbn.packageName}|${messageTime}|${sender.trim().lowercase()}|${normalizedMessage}"
+        // A MessagingStyle message timestamp is stable and identifies the actual message.
+        // If WhatsApp omits it, use a short sender+text duplicate window instead of
+        // sbn.postTime, which changes whenever WhatsApp reposts the notification.
+        val fingerprint = if (originalMessageTime != null) {
+            "${sbn.packageName}|${originalMessageTime}|${sender.trim().lowercase()}|${normalizedMessage}"
+        } else {
+            "${sbn.packageName}|fallback|${sender.trim().lowercase()}|${normalizedMessage}"
+        }
 
-        // Claim before scheduling work and never release it: notification updates cannot resend.
-        if (!AppPrefs.claimNotification(this, fingerprint, messageTime)) {
+        // Claim synchronously before scheduling any AI work.
+        if (!AppPrefs.claimNotification(this, fingerprint, messageTime, hasStableMessageTime = originalMessageTime != null)) {
             Log.d("AutoReplyService", "Duplicate WhatsApp message ignored")
             return
         }
