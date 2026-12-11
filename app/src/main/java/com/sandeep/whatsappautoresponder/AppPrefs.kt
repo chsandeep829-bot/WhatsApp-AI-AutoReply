@@ -50,7 +50,7 @@ object AppPrefs {
         val cipherName = "api_cipher_" + provider
         if (plain.isBlank()) {
             val edit = prefs(c).edit().remove(ivName).remove(cipherName)
-            if (provider == provider(c)) edit.remove("api_iv").remove("api_cipher")
+            if (provider == AppPrefs.provider(c)) edit.remove("api_iv").remove("api_cipher")
             edit.apply()
             return
         }
@@ -62,7 +62,7 @@ object AppPrefs {
     }
     fun apiKeys(c: Context, provider: String): List<String> = try {
         val p = prefs(c)
-        val legacyAllowed = provider == provider(c)
+        val legacyAllowed = provider == AppPrefs.provider(c)
         val ivText = p.getString("api_iv_" + provider, null) ?: (if (legacyAllowed) p.getString("api_iv", null) else null) ?: throw IllegalStateException("No saved key")
         val dataText = p.getString("api_cipher_" + provider, null) ?: (if (legacyAllowed) p.getString("api_cipher", null) else null) ?: throw IllegalStateException("No saved key")
         val iv = Base64.decode(ivText, Base64.NO_WRAP)
