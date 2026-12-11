@@ -42,7 +42,23 @@ class AutoReplyService : NotificationListenerService() {
                 ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()).orEmpty().trim()
         if (message.isBlank()) return
         val sender = latest?.third?.takeIf { it.isNotBlank() } ?: title
-        if (AppPrefs.isOwnReplyNotification(this, sender, message)) return
+        // MessagingStyle exposes the account's own display name. Never auto-reply
+        // when the newest message was authored by this WhatsApp account.
+        val selfDisplayName = extras.getCharSequence("android.selfDisplayName")?.toString()?.trim().orEmpty()
+        val normalizedSender = sender.trim().lowercase()
+        val normalizedSelf = selfDisplayName.trim().lowercase()
+        if (normalizedSelf.isNotBlank() && normalizedSender == normalizedSelf) {
+            Log.d("AutoReplyService", "Own-account WhatsApp message ignored")
+            return
+        }
+        if (normalizedSender == "you" || normalizedSender.startsWith("you:")) {
+            Log.d("AutoReplyService", "WhatsApp self-authored message ignored")
+            return
+        }
+        if (AppPrefs.isOwnReplyNotification(this, sender, message)) {
+            Log.d("AutoReplyService", "Recently sent reply notification ignored")
+            return
+        }
 
         val action = notification.actions?.firstOrNull { a ->
             a.remoteInputs?.any { it.allowFreeFormInput } == true && a.actionIntent != null
