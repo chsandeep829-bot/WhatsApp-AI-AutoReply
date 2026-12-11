@@ -57,8 +57,10 @@ object AppPrefs {
     }
     fun apiKeys(c: Context, provider: String): List<String> = try {
         val p = prefs(c)
-        val iv = Base64.decode(p.getString("api_iv_" + provider, null), Base64.NO_WRAP)
-        val data = Base64.decode(p.getString("api_cipher_" + provider, null), Base64.NO_WRAP)
+        val ivText = p.getString("api_iv_" + provider, null) ?: p.getString("api_iv", null) ?: return emptyList()
+        val dataText = p.getString("api_cipher_" + provider, null) ?: p.getString("api_cipher", null) ?: return emptyList()
+        val iv = Base64.decode(ivText, Base64.NO_WRAP)
+        val data = Base64.decode(dataText, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
         String(cipher.doFinal(data), Charsets.UTF_8).split("\n").map { it.trim() }.filter { it.isNotBlank() }
