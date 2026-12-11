@@ -53,7 +53,10 @@ class AutoReplyService : NotificationListenerService() {
             ?: notification.`when`.takeIf { it > 0L }
             ?: sbn.postTime
         val normalizedMessage = message.lowercase().replace(Regex("\\s+"), " ").trim()
-        val fingerprint = "${sbn.packageName}|${sbn.key}|${messageTime}|${sender.lowercase()}|${normalizedMessage}"
+        // Do not include sbn.key: WhatsApp may recreate the notification key while
+        // reposting the same underlying message. The message timestamp + sender + text
+        // form the stable identity across those notification updates.
+        val fingerprint = "${sbn.packageName}|${messageTime}|${sender.trim().lowercase()}|${normalizedMessage}"
 
         // Claim before scheduling work and never release it: notification updates cannot resend.
         if (!AppPrefs.claimNotification(this, fingerprint, messageTime)) {
