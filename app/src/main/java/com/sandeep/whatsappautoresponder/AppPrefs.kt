@@ -46,8 +46,8 @@ object AppPrefs {
     fun saveApiKeys(c: Context, provider: String, values: List<String>) {
         val clean = values.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         val plain = clean.joinToString("\n")
-        val ivName = "api_iv_\${provider}"
-        val cipherName = "api_cipher_\${provider}"
+        val ivName = "api_iv_" + provider
+        val cipherName = "api_cipher_" + provider
         if (plain.isBlank()) { prefs(c).edit().remove(ivName).remove(cipherName).apply(); return }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
@@ -67,11 +67,11 @@ object AppPrefs {
     // Backward compatibility for installs that saved one key in the earlier version.
     fun saveApiKey(c: Context, value: String) = saveApiKeys(c, provider(c), listOf(value))
     fun apiKey(c: Context): String = apiKeys(c, provider(c)).firstOrNull().orEmpty()
-    fun keyCursor(c: Context, provider: String): Int = prefs(c).getInt("key_cursor_\${provider}", 0)
+    fun keyCursor(c: Context, provider: String): Int = prefs(c).getInt("key_cursor_" + provider, 0)
     fun setKeyCursor(c: Context, provider: String, index: Int) { prefs(c).edit().putInt("key_cursor_\${provider}", index).apply() }
     fun isKeyCoolingDown(c: Context, provider: String, key: String): Boolean {
         val id = key.hashCode().toString()
-        val until = prefs(c).getLong("key_block_\${provider}_$id", 0L)
+        val until = prefs(c).getLong("key_block_" + provider + "_" + id, 0L)
         return System.currentTimeMillis() < until
     }
     fun blockKeyForDay(c: Context, provider: String, key: String) {
