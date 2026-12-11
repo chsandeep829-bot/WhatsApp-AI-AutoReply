@@ -107,8 +107,8 @@ object AiReplyClient {
 
     private fun isDailyQuotaFailure(error: Throwable): Boolean {
         val msg = error.message.orEmpty().lowercase()
-        return msg.contains("429") || msg.contains("quota") || msg.contains("resource_exhausted") ||
-            msg.contains("401") || msg.contains("403")
+        return msg.contains("quota") || msg.contains("resource_exhausted") ||
+            msg.contains("insufficient_quota") || msg.contains("401") || msg.contains("403")
     }
 
     // Strict sequential failover: one request at a time, one successful reply returned.
