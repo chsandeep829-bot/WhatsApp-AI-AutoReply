@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 class AutoReplyService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val supported = setOf("com.whatsapp", "com.whatsapp.w4b")
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!AppPrefs.enabled(this) || sbn.packageName !in supported) return
         val extras = sbn.notification?.extras ?: return
@@ -22,14 +23,28 @@ class AutoReplyService : NotificationListenerService() {
         if (sender.isBlank() || message.isBlank() || sender.equals("WhatsApp", true) || sender.equals("WhatsApp Business", true)) return
         val action = sbn.notification.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true && a.actionIntent != null } ?: return
         val inputs = action.remoteInputs ?: return
-        val fingerprint = "${sbn.packageName}|${sender}|${message}"
-        if (!AppPrefs.mayReply(this, fingerprint)) return
+
+        // Use normalized sender + message content so repeated callbacks for one message are claimed once.
+        val fingerprint = "${sbn.packageName}|${sender.trim().lowercase()}|${message.trim().lowercase().replace(Regex("\\s+"), " ")}"
+        if (!AppPrefs.mayReply(this, fingerprint)) {
+            Log.d("AutoReplyService", "Duplicate/cooldown message ignored")
+            return
+        }
+
         scope.launch {
             val text = try {
                 if (AppPrefs.aiEnabled(this@AutoReplyService) && AppPrefs.apiKey(this@AutoReplyService).isNotBlank()) {
-                    AiReplyClient.generate(AppPrefs.provider(this@AutoReplyService), AppPrefs.apiKey(this@AutoReplyService),
-                        AppPrefs.model(this@AutoReplyService), AppPrefs.instruction(this@AutoReplyService), sender, message)
-                        .ifBlank { AppPrefs.reply(this@AutoReplyService) }
+                    val result = AiReplyClient.generateFastest(
+                        AppPrefs.provider(this@AutoReplyService),
+                        AppPrefs.apiKey(this@AutoReplyService),
+                        AppPrefs.modelPool(this@AutoReplyService),
+                        AppPrefs.model(this@AutoReplyService),
+                        AppPrefs.instruction(this@AutoReplyService),
+                        sender, message
+                    )
+                    AppPrefs.setLastRace(this@AutoReplyService, "${result.model} • ${result.elapsedMs} ms")
+                    Log.i("AutoReplyService", "Fastest model: ${result.model} in ${result.elapsedMs} ms")
+                    result.text
                 } else AppPrefs.reply(this@AutoReplyService)
             } catch (e: Exception) {
                 Log.w("AutoReplyService", "AI unavailable; using fallback reply", e)
@@ -38,6 +53,7 @@ class AutoReplyService : NotificationListenerService() {
             if (text.isNotBlank()) sendReply(action.actionIntent, inputs, text)
         }
     }
+
     private fun sendReply(pendingIntent: android.app.PendingIntent, inputs: Array<RemoteInput>, text: String) {
         try {
             val fillIn = Intent()
