@@ -23,7 +23,7 @@ object AppPrefs {
     fun setReply(c: Context, v: String) { prefs(c).edit().putString("reply", v).apply() }
     fun provider(c: Context) = prefs(c).getString("provider", "Gemini") ?: "Gemini"
     fun setProvider(c: Context, v: String) { prefs(c).edit().putString("provider", v).apply() }
-    fun model(c: Context) = prefs(c).getString("model", "gemini-2.5-flash") ?: ""
+    fun model(c: Context) = prefs(c).getString("model", "gemini-3.5-flash") ?: "gemini-3.5-flash"
     fun setModel(c: Context, v: String) { prefs(c).edit().putString("model", v).apply() }
     fun modelPool(c: Context): List<String> = prefs(c).getString("model_pool", "").orEmpty().split("\n").filter { it.isNotBlank() }.distinct().take(11)
     fun setModelPool(c: Context, models: List<String>) { prefs(c).edit().putString("model_pool", models.distinct().take(11).joinToString("\n")).apply() }
